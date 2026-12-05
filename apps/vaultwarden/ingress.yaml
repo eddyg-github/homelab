@@ -6,7 +6,7 @@ metadata:
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
-    traefik.ingress.kubernetes.io/router.middlewares: vaultwarden-lan-only@kubernetescrd,vaultwarden-ratelimit@kubernetescrd,vaultwarden-headers@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: vaultwarden-ratelimit@kubernetescrd,vaultwarden-headers@kubernetescrd
 spec:
   ingressClassName: traefik
   tls: [{hosts: [vaultwarden.lyxar.dedyn.io], secretName: vaultwarden-tls}]
