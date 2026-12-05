@@ -3,7 +3,6 @@ kind: Ingress
 metadata:
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt
-    traefik.ingress.kubernetes.io/router.middlewares: ai-lan-only@kubernetescrd
   name: open-webui
   namespace: ai
 spec:

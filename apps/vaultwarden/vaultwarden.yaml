@@ -86,7 +86,7 @@ spec:
         command:
         - sh
         - -c
-        - T=300; U=$(cut -d. -f1 /proc/uptime); [ "$U" -lt "$T" ] && sleep $((T-U)); exit 0
+        - T=360; U=$(cut -d. -f1 /proc/uptime); [ "$U" -lt "$T" ] && sleep $((T-U)); exit 0
         resources:
           requests:
             cpu: 1m
@@ -113,7 +113,7 @@ metadata:
   name: vw-sqlite-backup
   namespace: vaultwarden
 spec:
-  schedule: 0 2 * * *
+  schedule: 15 2 * * *
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 2
   failedJobsHistoryLimit: 2
