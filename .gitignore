@@ -7,3 +7,4 @@ homelab-backup/
 SECRETS*
 .terraform/
 *.tfstate*
+agent-substrate/*.tar.gz
