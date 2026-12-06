@@ -54,7 +54,8 @@ spec:
             cpu: 50m
             memory: 256Mi
           limits:
-            memory: 1Gi
+            cpu: 500m
+            memory: 768Mi
         volumeMounts:
         - name: data
           mountPath: /var/lib/postgresql/data
