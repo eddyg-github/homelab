@@ -8,3 +8,8 @@ SECRETS*
 .terraform/
 *.tfstate*
 agent-substrate/*.tar.gz
+
+# Experimentos y artefactos locales
+agent-substrate/
+agent-substrate-preflight.sh
+agent-substrate-preflight.log
