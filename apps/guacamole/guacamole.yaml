@@ -89,7 +89,12 @@ spec:
         command:
         - sh
         - -c
-        - T=330; U=$(cut -d. -f1 /proc/uptime); [ "$U" -lt "$T" ] && sleep $((T-U)); exit 0
+        - |
+          MIN_T=340; MAX_W=240; DEPS="postgres:5432 guacd:4822"
+          U=$(cut -d. -f1 /proc/uptime); [ "$U" -lt "$MIN_T" ] && sleep $((MIN_T-U))
+          for d in $DEPS; do H=${d%:*}; P=${d#*:}; w=0; until nc -w 2 "$H" "$P" </dev/null >/dev/null 2>&1 || [ "$w" -ge "$MAX_W" ]; do sleep 5; w=$((w+5)); done; done
+          ok=0; w=0; while [ "$ok" -lt 2 ] && [ "$w" -lt "$MAX_W" ]; do t1=$(awk '$3=="sda"{print $13; exit}' /proc/diskstats); t1=${t1:-0}; sleep 5; w=$((w+5)); t2=$(awk '$3=="sda"{print $13; exit}' /proc/diskstats); t2=${t2:-0}; io=$(( (t2-t1)/50 )); [ "$io" -lt 0 ] && io=0; ld=$(awk '{print int($1*100)}' /proc/loadavg); if [ "$ld" -lt 320 ] && [ "$io" -lt 55 ]; then ok=$((ok+1)); else ok=0; fi; done
+          exit 0
         resources:
           requests:
             cpu: 1m
