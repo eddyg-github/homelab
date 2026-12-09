@@ -15,10 +15,7 @@ spec:
     matchLabels:
       app: jellyfin
   strategy:
-    rollingUpdate:
-      maxSurge: 25%
-      maxUnavailable: 25%
-    type: RollingUpdate
+    type: Recreate
   template:
     metadata:
       annotations:
@@ -32,7 +29,7 @@ spec:
       - env:
         - name: JELLYFIN_PublishedServerUrl
           value: https://jellyfin.lyxar.dedyn.io
-        image: jellyfin/jellyfin:10.9.11
+        image: docker.io/jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771
         imagePullPolicy: IfNotPresent
         livenessProbe:
           failureThreshold: 3
@@ -85,7 +82,29 @@ spec:
           name: jellyfin-config
         - mountPath: /cache
           name: cache
+        - mountPath: /jellyfin/libe_sqlite3.so
+          name: sqlite-compat
+          readOnly: true
+          subPath: libe_sqlite3.so
       dnsPolicy: ClusterFirst
+      initContainers:
+      - command:
+        - sh
+        - -c
+        - |
+          MIN_T=975; MAX_W=300; DEPS="radarr:7878"
+          U=$(cut -d. -f1 /proc/uptime); [ "$U" -lt "$MIN_T" ] && sleep $((MIN_T-U))
+          for d in $DEPS; do H=${d%:*}; P=${d#*:}; w=0; until nc -w 2 "$H" "$P" </dev/null >/dev/null 2>&1 || [ "$w" -ge "$MAX_W" ]; do sleep 5; w=$((w+5)); done; done
+          ok=0; w=0; while [ "$ok" -lt 2 ] && [ "$w" -lt "$MAX_W" ]; do t1=$(awk '$3=="sda"{print $13; exit}' /proc/diskstats); t1=${t1:-0}; sleep 5; w=$((w+5)); t2=$(awk '$3=="sda"{print $13; exit}' /proc/diskstats); t2=${t2:-0}; io=$(( (t2-t1)/50 )); [ "$io" -lt 0 ] && io=0; ld=$(awk '{print int($1*100)}' /proc/loadavg); if [ "$ld" -lt 320 ] && [ "$io" -lt 55 ]; then ok=$((ok+1)); else ok=0; fi; done
+          exit 0
+        image: busybox:1.36
+        name: boot-delay
+        resources:
+          limits:
+            memory: 16Mi
+          requests:
+            cpu: 1m
+            memory: 4Mi
       restartPolicy: Always
       schedulerName: default-scheduler
       securityContext: {}
@@ -101,21 +120,7 @@ spec:
       - name: cache
         persistentVolumeClaim:
           claimName: jellyfin-cache-pvc
-      initContainers:
-      - name: boot-delay
-        image: busybox:1.36
-        command:
-        - sh
-        - -c
-        - |
-          MIN_T=975; MAX_W=300; DEPS="radarr:7878"
-          U=$(cut -d. -f1 /proc/uptime); [ "$U" -lt "$MIN_T" ] && sleep $((MIN_T-U))
-          for d in $DEPS; do H=${d%:*}; P=${d#*:}; w=0; until nc -w 2 "$H" "$P" </dev/null >/dev/null 2>&1 || [ "$w" -ge "$MAX_W" ]; do sleep 5; w=$((w+5)); done; done
-          ok=0; w=0; while [ "$ok" -lt 2 ] && [ "$w" -lt "$MAX_W" ]; do t1=$(awk '$3=="sda"{print $13; exit}' /proc/diskstats); t1=${t1:-0}; sleep 5; w=$((w+5)); t2=$(awk '$3=="sda"{print $13; exit}' /proc/diskstats); t2=${t2:-0}; io=$(( (t2-t1)/50 )); [ "$io" -lt 0 ] && io=0; ld=$(awk '{print int($1*100)}' /proc/loadavg); if [ "$ld" -lt 320 ] && [ "$io" -lt 55 ]; then ok=$((ok+1)); else ok=0; fi; done
-          exit 0
-        resources:
-          requests:
-            cpu: 1m
-            memory: 4Mi
-          limits:
-            memory: 16Mi
+      - hostPath:
+          path: /home/user/jellyfin-clean
+          type: Directory
+        name: sqlite-compat
