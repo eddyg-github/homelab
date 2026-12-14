@@ -1,0 +1,16 @@
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: warroom-ingress
+  namespace: warroom
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - match: Host(`metricas.lyxar.dedyn.io`)
+      kind: Rule
+      services:
+        - name: warroom-web-svc
+          port: 80
+  tls:
+    secretName: warroom-tls-secret

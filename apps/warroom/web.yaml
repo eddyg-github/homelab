@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: warroom-web
+  namespace: warroom
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: warroom-web
+  template:
+    metadata:
+      labels:
+        app: warroom-web
+    spec:
+      containers:
+        - name: web
+          image: ghcr.io/eddyg-github/warroom-web:latest
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: warroom-web-svc
+  namespace: warroom
+spec:
+  selector:
+    app: warroom-web
+  ports:
+    - port: 80
+      targetPort: 80
