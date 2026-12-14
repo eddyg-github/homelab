@@ -13,6 +13,8 @@ spec:
       labels:
         app: warroom-web
     spec:
+      imagePullSecrets:
+        - name: warroom-ghcr-pull
       containers:
         - name: web
           image: ghcr.io/eddyg-github/warroom-web:latest
