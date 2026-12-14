@@ -6,7 +6,7 @@ metadata:
 spec:
   secretName: warroom-tls-secret
   issuerRef:
-    name: letsencrypt-prod
+    name: letsencrypt
     kind: ClusterIssuer
   dnsNames:
     - metricas.lyxar.dedyn.io
