@@ -7,8 +7,15 @@ spec:
   entryPoints:
     - websecure
   routes:
+    - match: Host(`metricas.lyxar.dedyn.io`) && PathPrefix(`/api`)
+      kind: Rule
+      priority: 20
+      services:
+        - name: warroom-api-svc
+          port: 8000
     - match: Host(`metricas.lyxar.dedyn.io`)
       kind: Rule
+      priority: 10
       services:
         - name: warroom-web-svc
           port: 80

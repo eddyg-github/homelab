@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: warroom-api
+  namespace: warroom
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: warroom-api
+  template:
+    metadata:
+      labels:
+        app: warroom-api
+    spec:
+      imagePullSecrets:
+        - name: warroom-ghcr-pull
+      containers:
+        - name: api
+          image: ghcr.io/eddyg-github/warroom-api:latest
+          ports:
+            - containerPort: 8000
+          env:
+            - name: DATABASE_URL
+              value: "postgresql://warroom:warroom_pass@warroom-pg:5432/warroom"
+            - name: GEMINI_MODEL
+              value: "gemini-2.5-flash"
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: warroom-secrets
+                  key: GEMINI_API_KEY
+                  optional: true
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 384Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: warroom-api-svc
+  namespace: warroom
+spec:
+  selector:
+    app: warroom-api
+  ports:
+    - port: 8000
+      targetPort: 8000

@@ -1,0 +1,67 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: warroom-pg-pvc
+  namespace: warroom
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: warroom-pg
+  namespace: warroom
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: warroom-pg
+  template:
+    metadata:
+      labels:
+        app: warroom-pg
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: warroom
+            - name: POSTGRES_USER
+              value: warroom
+            - name: POSTGRES_PASSWORD
+              value: warroom_pass
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: pgdata
+              mountPath: /var/lib/postgresql/data
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 512Mi
+      volumes:
+        - name: pgdata
+          persistentVolumeClaim:
+            claimName: warroom-pg-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: warroom-pg
+  namespace: warroom
+spec:
+  selector:
+    app: warroom-pg
+  ports:
+    - port: 5432
+      targetPort: 5432
