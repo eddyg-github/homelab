@@ -24,7 +24,7 @@ spec:
             - name: DATABASE_URL
               value: "postgresql://warroom:warroom_pass@warroom-pg:5432/warroom"
             - name: GEMINI_MODEL
-              value: "gemini-2.5-flash"
+              value: "gemini-3.5-flash-lite"
             - name: GEMINI_API_KEY
               valueFrom:
                 secretKeyRef:
