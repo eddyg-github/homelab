@@ -1275,15 +1275,721 @@ def _save_metric_snapshot(
     return int(row[0])
 
 
-def _clean_spanish_copy(text: str) -> str:
+def _clean_spanish_copy(text: str, has_duration: bool = True) -> str:
     replacements = {
         "Dejámeme": "Dejame",
         "vamos naturalizar": "vamos a naturalizar",
         "dejamelo": "dejámelo",
+        "que ya no sorpresa": "que ya no sorprenden",
+        "ya no sorpresa": "ya no sorprenden",
+        "DATos": "DATOS",
+        "no anda": "no funciona",
     }
     out = text
     for bad, good in replacements.items():
         out = out.replace(bad, good)
+    out = re.sub(r"\bque ya no sorpres[a-z]*\b", "que ya no sorprenden", out, flags=re.IGNORECASE)
+    if not has_duration:
+        out = re.sub(r"\(\s*\d+\s*[-–]\s*\d+\s*s(?:eg)?\s*\)", "(sin marca de tiempo)", out, flags=re.IGNORECASE)
+        out = re.sub(r"\b\d{1,2}:\d{2}\b", "N/D", out)
+    return out
+
+
+class UrlAnalisisRequest(BaseModel):
+    url: str
+    comuna: Optional[str] = "Comuna 14"
+    barrio: Optional[str] = "Palermo"
+    evento: Optional[str] = ""
+    tematica: Optional[str] = "Movilidad Urbana"
+    vistas_manuales: Optional[int] = None
+    retencion_manual_pct: Optional[float] = None
+    compartidos_manuales: Optional[int] = None
+    interacciones_manuales: Optional[int] = None
+    me_gusta_manuales: Optional[int] = None
+    comentarios_manuales: Optional[int] = None
+    guardados_manuales: Optional[int] = None
+    alcance_manual: Optional[int] = None
+    tono: str = "cronico"
+    contexto: Optional[str] = None
+
+
+@app.post("/api/analizar-url")
+async def analizar_url(req: UrlAnalisisRequest):
+    url = req.url.strip()
+    if not (url.startswith("http://") or url.startswith("https://")):
+        raise HTTPException(status_code=400, detail="Ingresá una URL válida con http:// o https://")
+
+    data = _extract_video_metadata(url)
+    audio_res = _download_and_transcribe_audio(url)
+    transcripcion = (audio_res.get("transcripcion") or "").strip()
+    if not (audio_res.get("ok") or audio_res.get("transcripcion_ok")) or not transcripcion:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "No se pudo obtener transcripción real del enlace",
+                "motivo": audio_res.get("error") or "bloqueo-antibot-o-sin-audio",
+                "fuente": data.get("extraccion_nota", "metadatos-web"),
+            },
+        )
+
+    src_note = data.get("extraccion_nota", "scraper")
+    vistas = req.vistas_manuales if req.vistas_manuales is not None else (data.get("vistas_publicas") or None)
+    vistas_src = "manual" if req.vistas_manuales is not None else src_note
+
+    likes = req.me_gusta_manuales if req.me_gusta_manuales is not None else (data.get("likes_publicos") or None)
+    likes_src = "manual" if req.me_gusta_manuales is not None else src_note
+
+    comments = req.comentarios_manuales if req.comentarios_manuales is not None else (data.get("comentarios_publicos") or None)
+    comments_src = "manual" if req.comentarios_manuales is not None else src_note
+
+    shares = req.compartidos_manuales
+    shares_src = "manual" if req.compartidos_manuales is not None else "no_disponible"
+
+    saves = req.guardados_manuales
+    saves_src = "manual" if req.guardados_manuales is not None else "no_disponible"
+
+    reach = req.alcance_manual
+    reach_src = "manual" if req.alcance_manual is not None else "no_disponible"
+
+    dur = data.get("duracion_seg")
+    dur_valid = dur if (isinstance(dur, (int, float)) and dur > 0) else None
+
+    faltantes: List[str] = []
+    if dur_valid is None:
+        faltantes.append("duracion_seg")
+    if vistas is None:
+        faltantes.append("vistas")
+    if shares is None:
+        faltantes.append("compartidos")
+    if saves is None:
+        faltantes.append("guardados")
+    if reach is None:
+        faltantes.append("alcance")
+
+    confianza = "alta" if len(faltantes) <= 1 else ("media" if len(faltantes) <= 3 else "baja")
+    uh = _url_hash(url)
+    traccion = _compute_traction_from_history(uh, likes, comments, vistas, shares)
+
+    snapshot_id = _save_metric_snapshot(
+        url=url,
+        fuente=src_note,
+        vistas=vistas,
+        me_gusta=likes,
+        comentarios=comments,
+        compartidos=shares,
+        guardados=saves,
+        alcance=reach,
+        duracion_seg=int(dur_valid) if dur_valid is not None else None,
+        confianza=confianza,
+    )
+
+    interacciones = (
+        req.interacciones_manuales
+        if req.interacciones_manuales is not None
+        else sum(v for v in (likes, comments, shares) if v is not None and v >= 0)
+    )
+    retencion = req.retencion_manual_pct or 0.0
+    eng_pct = traccion["engagement_real_pct"] if traccion["engagement_real_pct"] is not None else 0.0
+    vir_pct = 0.0
+
+    barrio = req.barrio or "Palermo"
+    comuna = req.comuna or _infer_comuna(barrio)
+    evento = req.evento or ""
+    tematica = req.tematica or "Movilidad Urbana"
+    tono = (req.tono or "cronico").strip().lower()
+
+    prompt = (
+        "Actuá como analista de comunicación urbana en CABA. REGLA ESTRICTA ANTI-ALUCINACIONES:\n"
+        "- PROHIBIDO inventar calles, líneas, causas técnicas (ej. NO digas eléctrica/superficie si no está en la transcripción) ni métricas.\n"
+        "- PROHIBIDO escribir rangos de segundos o marcas de tiempo (ej. 0-3s, 00:10) cuando duracion_seg es N/D.\n"
+        "- Separá SIEMPRE HECHOS VERIFICADOS de INFERENCIAS (marcadas explícitamente).\n"
+        "- Revisá gramática y concordancia en español rioplatense antes de responder (nunca frases rotas).\n"
+        f"- Registro/tono solicitado: {tono} (denuncia | cronico | explicativo | humor).\n"
+        f"URL: {url}\n"
+        f"Territorio: comuna={comuna}, barrio={barrio}, evento={evento or 'N/D'}, temática={tematica}\n"
+        f"Metadatos: creador={data.get('uploader') or 'N/D'}, título={data.get('titulo') or 'N/D'}, duración={dur_valid if dur_valid is not None else 'N/D'}\n"
+        f"Métricas reales: vistas={vistas if vistas is not None else 'N/D'}, me_gusta={likes if likes is not None else 'N/D'}, "
+        f"comentarios={comments if comments is not None else 'N/D'}, compartidos={shares if shares is not None else 'N/D'}, "
+        f"guardados={saves if saves is not None else 'N/D'}, alcance={reach if reach is not None else 'N/D'}\n"
+        f"Campos faltantes: {', '.join(faltantes) if faltantes else 'ninguno'}. Confianza: {confianza}.\n"
+        f"Contexto usuario: {req.contexto or 'N/D'}.\n"
+        f"Transcripción real ({audio_res.get('motor', 'N/D')}): {transcripcion}\n"
+        "Entregá en español:\n"
+        "1) HECHOS VERIFICADOS vs INFERENCIAS.\n"
+        "2) Escala (1-10) con aclaración de degradación si faltan datos.\n"
+        "3) Ajustes recomendados (sin inventar segundos si falta duración).\n"
+        "4) Guion G-D-P-C (sin marcas de tiempo si duracion_seg es N/D), propuesta de Collab (sin asumir categoría no verificada) y 3 posts para X (español rioplatense limpio)." 
+    )
+
+    texto_ia, err = await _call_gemini(prompt)
+    if err or not texto_ia:
+        creador = data.get("uploader") or "sin dato"
+        titulo = data.get("titulo") or req.contexto or "Pieza sin título"
+        contexto_txt = (req.contexto or "").strip()
+        evento_txt = evento or "coyuntura general"
+        texto_ia = (
+            f"Fallback local (Gemini no disponible: {str(err).splitlines()[0] if err else 'sin respuesta'})\n\n"
+            f"1) Valoración rápida (1-10)\n"
+            f"Gancho: 6 | Claridad: 6 | Viralidad: {1 if vir_pct == 0 else 5} | Anclaje CABA: 7\n\n"
+            f"2) Lectura directa\n"
+            f"Pieza de {creador} en {barrio} ({comuna}) sobre {tematica} ({evento_txt}). "
+            f"Vistas: {vistas}, compartidos: {compartidos}, engagement est.: {eng_pct}%, viralidad est.: {vir_pct}%. "
+            f"Si el arranque no muestra el problema en 3 segundos, se cae antes de llegar al dato.\n\n"
+            f"3) G-D-P-C\n"
+            f"G: {contexto_txt or f'Mirá qué pasa hoy en {barrio} con {tematica}.'}\n"
+            f"D: {titulo} (referencia {data.get('duracion_seg') or 0}s).\n"
+            f"P: Pedir dato público, responsable del área y plazo concreto en {comuna}.\n"
+            f"C: Cerrar con pregunta corta a vecinos de {barrio} para sumar casos.\n\n"
+            f"Collab: Cruzar con referente barrial o técnico de {comuna} en formato dúo/stitch.\n\n"
+            f"Hilo X:\n"
+            f"1/3 {barrio} ({comuna}): {contexto_txt or titulo}.\n"
+            f"2/3 Con {vistas} vistas y {eng_pct}% de engagement, el tema importa; falta fricción verificable.\n"
+            f"3/3 ¿Qué esquina de {barrio} habría que revisar primero?"
+        )
+    if texto_ia:
+        return {"guion": texto_ia, "motor": f"gemini:{GEMINI_MODEL}"}
+
+    nota = f"(Fallback local: {err})\n\n" if err else ""
+    guion_base = (
+        f"{nota}"
+        f"**Diagnóstico ({plataforma} · {comuna} / {barrio}{f' · {evento}' if evento else ''}):** "
+        f"Con {vistas} vistas, {retencion}% de retención, {eng_pct}% de engagement y {vir_pct}% de viralidad en {formato}, "
+        f"conviene abrir con un dato concreto o hecho verificable de {barrio} en los primeros 2-3 segundos.\n\n"
+        f"**Guion G-D-P-C ({tematica}):**\n"
+        f"- **G (Gancho):** Dato o situación concreta de {tematica} en {barrio}{f' a raíz de {evento}' if evento else ''}.\n"
+        f"- **D (Desarrollo):** Qué funciona hoy, qué falla en la gestión y qué evidencia lo muestra.\n"
+        f"- **P (Propuesta):** Medida concreta y viable para {comuna} / CABA.\n"
+        f"- **C (Cierre / Collab):** Pregunta directa a vecinos o cruce con referente territorial/técnico."
+    )
+    return {"guion": guion_base, "motor": "heuristic-v2"}
+
+
+@app.post("/api/analizar")
+async def analizar_pieza(req: AnalisisRequest):
+    return await _run_analisis_pieza(
+        req.registro or {},
+        req.contexto or "",
+        req.comuna,
+        req.barrio,
+        req.evento,
+    )
+
+
+@app.post("/api/analizar/{video_id}")
+async def analizar_por_id(
+    video_id: int,
+    guion_resumen: str = Form(""),
+    comuna: Optional[str] = Form(None),
+    barrio: Optional[str] = Form(None),
+    evento: Optional[str] = Form(None),
+):
+    init_db()
+    with get_conn() as conn:
+        row = conn.execute(
+            """
+            SELECT
+                id, vocero, plataforma, tematica, formato, barrio,
+                COALESCE(comuna, 'Comuna 14'), COALESCE(evento, ''),
+                titulo, vistas, alcance, COALESCE(compartidos, 0),
+                retencion_pct, interacciones,
+                COALESCE(engagement_pct, 0), COALESCE(viralidad_pct, 0)
+            FROM metricas WHERE id = %s;
+            """,
+            (video_id,),
+        ).fetchone()
+
+    if not row:
+        raise HTTPException(status_code=404, detail="Registro no encontrado")
+
+    reg = {
+        "id": row[0],
+        "vocero": row[1],
+        "plataforma": row[2],
+        "tematica": row[3],
+        "formato": row[4],
+        "barrio": row[5],
+        "comuna": row[6],
+        "evento": row[7],
+        "titulo": row[8],
+        "vistas": int(row[9]),
+        "alcance": int(row[10]),
+        "compartidos": int(row[11]),
+        "retencion_pct": float(row[12]),
+        "interacciones": int(row[13]),
+        "engagement_pct": float(row[14]),
+        "viralidad_pct": float(row[15]),
+    }
+
+    res = await _run_analisis_pieza(reg, guion_resumen, comuna, barrio, evento)
+    diag_payload = json.dumps(
+        {
+            "puntaje_impacto": 8,
+            "diagnostico": res["guion"],
+            "gancho_mejorado": f"Dato/hecho en {barrio or reg['barrio']} en los primeros 3s ({res['motor']})",
+            "estrategia_collab": "Cruce con referente territorial o técnico en CABA + hilo en X",
+        },
+        ensure_ascii=False,
+    )
+    with get_conn() as conn:
+        conn.execute(
+            "UPDATE metricas SET diagnostico_ia = %s WHERE id = %s;",
+            (diag_payload, video_id),
+        )
+    return {"id": video_id, **res}
+
+
+
+COOKIE_FILE_PATH = "/app/cookies/ig.txt"
+
+def _cookie_args(url: str) -> list[str]:
+    import os, shutil, tempfile
+    if "instagram.com" not in url:
+        return []
+    if not os.path.isfile(COOKIE_FILE_PATH) or os.path.getsize(COOKIE_FILE_PATH) <= 50:
+        return []
+    try:
+        fd, tmp_cookie = tempfile.mkstemp(prefix="warroom_ig_", suffix=".txt", dir="/tmp")
+        os.close(fd)
+        shutil.copyfile(COOKIE_FILE_PATH, tmp_cookie)
+        return ["--cookies", tmp_cookie]
+    except OSError:
+        return []
+
+def _transcribe_with_groq(mp3_path: str) -> tuple[str, str]:
+    import os
+    api_key = os.getenv("GROQ_API_KEY", "").strip()
+    if not api_key:
+        return "", "sin-groq-key"
+    try:
+        with httpx.Client(timeout=60.0) as client:
+            with open(mp3_path, "rb") as f:
+                resp = client.post(
+                    "https://api.groq.com/openai/v1/audio/transcriptions",
+                    headers={"Authorization": f"Bearer {api_key}"},
+                    files={"file": ("audio.mp3", f, "audio/mpeg")},
+                    data={"model": "whisper-large-v3-turbo", "language": "es", "response_format": "json"},
+                )
+        if resp.status_code == 200:
+            txt = (resp.json().get("text") or "").strip()
+            return (txt, "groq-whisper") if txt else ("", "groq-vacio")
+        return "", f"groq-http-{resp.status_code}"
+    except Exception as exc:
+        return "", f"groq-err:{_sanitize_error(exc)[:60]}"
+
+def _transcribe_with_gemini_audio(mp3_path: str) -> tuple[str, str]:
+    import base64, os
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+    if not api_key:
+        return "", "sin-gemini-key"
+    try:
+        size = os.path.getsize(mp3_path)
+        if size == 0 or size > 18 * 1024 * 1024:
+            return "", "audio-tamanio-invalido"
+        b64 = base64.b64encode(open(mp3_path, "rb").read()).decode("ascii")
+        endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+        payload = {
+            "contents": [{
+                "parts": [
+                    {"inline_data": {"mime_type": "audio/mpeg", "data": b64}},
+                    {"text": "Transcribí exactamente lo que se dice en este audio en español. Solo la transcripción literal, sin comentarios ni formato extra."}
+                ]
+            }]
+        }
+        with httpx.Client(timeout=90.0) as client:
+            resp = client.post(endpoint, json=payload)
+        if resp.status_code == 200:
+            cands = resp.json().get("candidates") or []
+            parts = ((cands[0].get("content") or {}).get("parts") or []) if cands else []
+            txt = " ".join((p.get("text") or "").strip() for p in parts).strip()
+            return (txt, f"gemini-audio:{model}") if txt else ("", "gemini-audio-vacio")
+        return "", f"gemini-audio-http-{resp.status_code}"
+    except Exception as exc:
+        return "", f"gemini-audio-err:{_sanitize_error(exc)[:60]}"
+
+def _download_and_transcribe_audio(url: str) -> dict[str, Any]:
+    import os, tempfile, uuid
+    tmpdir = tempfile.gettempdir()
+    base = os.path.join(tmpdir, f"wr_{uuid.uuid4().hex}")
+    raw_tpl = f"{base}.%(ext)s"
+    mp3_path = f"{base}.mp3"
+    out = {"ok": False, "transcripcion": "", "motor": "ninguno", "error": ""}
+    relay_url = os.getenv("AUDIO_FETCHER_URL", "").strip().rstrip("/")
+    relay_token = os.getenv("AUDIO_FETCHER_TOKEN", "").strip()
+    if relay_url and not relay_url.startswith("https://TU_RELAY_REAL"):
+        try:
+            headers = {"X-Relay-Token": relay_token} if relay_token else {}
+            with httpx.Client(timeout=105.0) as client:
+                r = client.post(f"{relay_url}/extract-audio", json={"url": url}, headers=headers)
+            if r.status_code != 200:
+                out["error"] = f"Relay HTTP {r.status_code}: {r.text[:140]}"
+                return out
+            payload = r.json()
+            b64_audio = (payload.get("audio_mp3_b64") or "").strip()
+            if not payload.get("ok") or not b64_audio:
+                out["error"] = "Relay sin audio_mp3_b64"
+                return out
+            import base64
+            with open(mp3_path, "wb") as f:
+                f.write(base64.b64decode(b64_audio))
+            txt, motor = _transcribe_with_groq(mp3_path)
+            if not txt:
+                txt, motor = _transcribe_with_gemini_audio(mp3_path)
+            if not txt:
+                out["error"] = f"Audio de relay sin transcripción ({motor})"
+                return out
+            out["ok"] = True
+            out["transcripcion"] = txt
+            out["motor"] = motor
+            return out
+        except Exception as exc:
+            out["error"] = f"Error relay: {_sanitize_error(exc)[:140]}"
+            return out
+
+    try:
+        base_cmd = [
+            "yt-dlp",
+            "--no-warnings",
+            "--no-playlist",
+            "-f", "bestaudio/best",
+            "-o", raw_tpl,
+            url,
+        ]
+        dl = subprocess.run(base_cmd, capture_output=True, text=True, timeout=60)
+        matches = [
+            os.path.join(tmpdir, fn)
+            for fn in os.listdir(tmpdir)
+            if fn.startswith(os.path.basename(base) + ".") and not fn.endswith(".part")
+        ]
+        if dl.returncode != 0 or not matches:
+            cookie_flags = _cookie_args(url)
+            if cookie_flags:
+                try:
+                    fb_cmd = [
+                        "yt-dlp",
+                        "--no-warnings",
+                        "--no-playlist",
+                        *cookie_flags,
+                        "-f", "bestaudio/best",
+                        "-o", raw_tpl,
+                        url,
+                    ]
+                    dl = subprocess.run(fb_cmd, capture_output=True, text=True, timeout=60)
+                    matches = [
+                        os.path.join(tmpdir, fn)
+                        for fn in os.listdir(tmpdir)
+                        if fn.startswith(os.path.basename(base) + ".") and not fn.endswith(".part")
+                    ]
+                finally:
+                    if "--cookies" in cookie_flags:
+                        idx = cookie_flags.index("--cookies")
+                        if idx + 1 < len(cookie_flags):
+                            try:
+                                os.remove(cookie_flags[idx + 1])
+                            except OSError:
+                                pass
+        if dl.returncode != 0 or not matches:
+            err_line = (dl.stderr or dl.stdout or "fallo descarga yt-dlp").strip().splitlines()[-1][:140]
+            out["error"] = f"No se pudo descargar el audio ({err_line})"
+            return out
+
+        src_media = matches[0]
+        ff = subprocess.run(
+            ["ffmpeg", "-y", "-i", src_media, "-vn", "-ac", "1", "-ar", "16000", "-b:a", "32k", mp3_path],
+            capture_output=True, text=True, timeout=45,
+        )
+        if ff.returncode != 0 or not os.path.isfile(mp3_path):
+            out["error"] = "No se pudo convertir el audio a MP3 con ffmpeg"
+            return out
+
+        txt, motor = _transcribe_with_groq(mp3_path)
+        if not txt:
+            txt, motor = _transcribe_with_gemini_audio(mp3_path)
+        if not txt:
+            out["error"] = f"Audio descargado pero no se pudo transcribir ({motor})"
+            return out
+
+        out["ok"] = True
+        out["transcripcion"] = txt
+        out["motor"] = motor
+        return out
+    except subprocess.TimeoutExpired:
+        out["error"] = "Timeout descargando o convirtiendo el audio"
+        return out
+    except Exception as exc:
+        out["error"] = f"Error de audio: {_sanitize_error(exc)[:120]}"
+        return out
+    finally:
+        import glob, time
+        now = time.time()
+        for cf in glob.glob("/tmp/warroom_ig_*.txt"):
+            try:
+                if now - os.path.getmtime(cf) > 300:
+                    os.remove(cf)
+            except OSError:
+                pass
+        for fn in os.listdir(tmpdir):
+            if fn.startswith(os.path.basename(base)):
+                try:
+                    os.remove(os.path.join(tmpdir, fn))
+                except OSError:
+                    pass
+
+def _extract_video_metadata(url: str) -> Dict[str, Any]:
+    meta: Dict[str, Any] = {
+        "titulo": "",
+        "duracion_seg": 0,
+        "vistas_publicas": 0,
+        "likes_publicos": 0,
+        "comentarios_publicos": 0,
+        "uploader": "",
+        "extraccion_nota": "metadatos-web",
+    }
+
+    cmd = [
+        "yt-dlp",
+        "--no-warnings",
+        "--no-playlist",
+        *_cookie_args(url),
+        "--skip-download",
+        "--print",
+        "%(title)s\t%(duration)s\t%(view_count)s\t%(like_count)s\t%(comment_count)s\t%(uploader)s",
+        url,
+    ]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=25)
+        if proc.returncode == 0 and proc.stdout.strip():
+            last_line = proc.stdout.strip().splitlines()[-1]
+            parts = last_line.split("\t")
+            if len(parts) >= 6:
+                meta["titulo"] = parts[0].strip()
+                meta["duracion_seg"] = _parse_int(parts[1])
+                meta["vistas_publicas"] = _parse_int(parts[2])
+                meta["likes_publicos"] = _parse_int(parts[3])
+                meta["comentarios_publicos"] = _parse_int(parts[4])
+                meta["uploader"] = parts[5].strip()
+                meta["extraccion_nota"] = "yt-dlp"
+    except FileNotFoundError:
+        meta["extraccion_nota"] = "sin-yt-dlp"
+    except Exception as exc:
+        meta["extraccion_nota"] = f"yt-dlp-parcial:{_sanitize_error(exc)[:60]}"
+
+    if not meta["titulo"]:
+        try:
+            with httpx.Client(timeout=10.0, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0"}) as client:
+                resp = client.get(url)
+                if resp.status_code == 200:
+                    m = re.search(r"<title[^>]*>(.*?)</title>", resp.text, re.IGNORECASE | re.DOTALL)
+                    if m:
+                        meta["titulo"] = re.sub(r"\s+", " ", m.group(1)).strip()[:180]
+        except Exception:
+            pass
+
+    return meta
+
+
+def _ytsearch_batch(search_expr: str, limit: int = 4) -> List[Dict[str, Any]]:
+    items: List[Dict[str, Any]] = []
+    cmd = [
+        "yt-dlp",
+        "--no-warnings",
+        "--flat-playlist",
+        "--print",
+        "%(id)s\t%(title)s\t%(view_count)s\t%(duration)s\t%(uploader)s",
+        f"ytsearch{limit}:{search_expr}",
+    ]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=12)
+        if proc.returncode == 0 and proc.stdout.strip():
+            for line in proc.stdout.strip().splitlines():
+                parts = line.split("\t")
+                if len(parts) >= 5 and parts[0].strip():
+                    vid_id = parts[0].strip()
+                    items.append(
+                        {
+                            "plataforma": "YouTube Shorts",
+                            "url": f"https://www.youtube.com/shorts/{vid_id}",
+                            "titulo": parts[1].strip(),
+                            "vistas": _parse_int(parts[2]),
+                            "duracion_seg": _parse_int(parts[3]),
+                            "creador": parts[4].strip(),
+                            "consulta": search_expr,
+                        }
+                    )
+    except Exception:
+        pass
+    return items
+
+
+def _extraer_keywords(query: str) -> List[str]:
+    stop = {
+        "de", "del", "la", "las", "el", "los", "y", "e", "o", "u",
+        "en", "por", "para", "con", "sin", "un", "una", "unos", "unas",
+        "caba", "buenos", "aires", "argentina", "comuna", "barrio", "shorts",
+    }
+    tokens = re.findall(r"[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9]+", query.lower())
+    kws: List[str] = []
+    for t in tokens:
+        if len(t) >= 4 and t not in stop and t not in kws:
+            kws.append(t)
+    return kws[:3]
+
+
+def _search_viral_shorts(query: str, limit: int = 6) -> List[Dict[str, Any]]:
+    kws = _extraer_keywords(query)
+    candidatos: List[str] = []
+    for kw in kws[:2]:
+        candidatos.append(f"{kw} CABA shorts")
+        candidatos.append(f"{kw} Buenos Aires shorts")
+    if kws:
+        candidatos.append(f"{kws[0]} Argentina")
+
+    vistos_url = set()
+    acumulados: List[Dict[str, Any]] = []
+
+    for expr in candidatos:
+        if len(acumulados) >= limit:
+            break
+        for item in _ytsearch_batch(expr, limit=4):
+            u = item["url"]
+            if u not in vistos_url:
+                vistos_url.add(u)
+                acumulados.append(item)
+                if len(acumulados) >= limit:
+                    break
+
+    acumulados.sort(key=lambda x: x.get("vistas", 0), reverse=True)
+    return acumulados[:limit]
+
+class SnapshotManualIn(BaseModel):
+    url: str
+    metrica_id: Optional[int] = None
+    fuente: str = "manual"
+    vistas: Optional[int] = None
+    alcance: Optional[int] = None
+    me_gusta: Optional[int] = None
+    comentarios: Optional[int] = None
+    compartidos: Optional[int] = None
+    guardados: Optional[int] = None
+    duracion_seg: Optional[int] = None
+    confianza: str = "alta"
+
+
+def _url_hash(url: str) -> str:
+    return hashlib.sha256(url.strip().encode("utf-8")).hexdigest()[:16]
+
+
+def _metric_item(value: Optional[int], source: str) -> Dict[str, Any]:
+    available = value is not None and value >= 0
+    return {
+        "valor": value if available else None,
+        "origen": source if available else "no_disponible",
+        "disponible": available,
+    }
+
+
+def _compute_traction_from_history(
+    url_hash: str,
+    likes: Optional[int],
+    comments: Optional[int],
+    views: Optional[int],
+    shares: Optional[int],
+) -> Dict[str, Any]:
+    ratio_cl = round(comments / likes, 4) if (comments is not None and likes and likes > 0) else None
+    interactions_total = sum(v for v in (likes, comments, shares) if v is not None and v >= 0)
+    engagement_real_pct = (
+        round((interactions_total / views) * 100.0, 2)
+        if (views is not None and views > 0)
+        else None
+    )
+
+    delta_likes = None
+    delta_comments = None
+    velocidad_hora = None
+
+    with get_conn() as conn:
+        row = conn.execute(
+            """
+            SELECT me_gusta, comentarios, captured_at
+            FROM metricas_snapshots
+            WHERE url_hash = %s
+            ORDER BY captured_at DESC
+            LIMIT 1
+            """,
+            (url_hash,),
+        ).fetchone()
+
+    if row:
+        prev_likes, prev_comments, prev_ts = row
+        if likes is not None and prev_likes is not None:
+            delta_likes = likes - prev_likes
+        if comments is not None and prev_comments is not None:
+            delta_comments = comments - prev_comments
+        if prev_ts is not None and delta_likes is not None:
+            now_ts = datetime.now(timezone.utc)
+            if prev_ts.tzinfo is None:
+                prev_ts = prev_ts.replace(tzinfo=timezone.utc)
+            hours = max((now_ts - prev_ts).total_seconds() / 3600.0, 0.25)
+            velocidad_hora = round(delta_likes / hours, 2)
+
+    return {
+        "ratio_comentarios_likes": ratio_cl,
+        "engagement_real_pct": engagement_real_pct,
+        "delta_likes_prev": delta_likes,
+        "delta_comments_prev": delta_comments,
+        "velocidad_hora": velocidad_hora,
+    }
+
+
+def _save_metric_snapshot(
+    url: str,
+    fuente: str,
+    vistas: Optional[int],
+    me_gusta: Optional[int],
+    comentarios: Optional[int],
+    compartidos: Optional[int],
+    guardados: Optional[int],
+    alcance: Optional[int],
+    duracion_seg: Optional[int],
+    confianza: str,
+    metrica_id: Optional[int] = None,
+) -> int:
+    uh = _url_hash(url)
+    with get_conn() as conn:
+        row = conn.execute(
+            """
+            INSERT INTO metricas_snapshots (
+                metrica_id, url, url_hash, fuente, vistas, me_gusta,
+                comentarios, compartidos, guardados, alcance, duracion_seg, confianza
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
+            """,
+            (
+                metrica_id, url.strip(), uh, fuente, vistas, me_gusta,
+                comentarios, compartidos, guardados, alcance, duracion_seg, confianza,
+            ),
+        ).fetchone()
+    return int(row[0])
+
+
+def _clean_spanish_copy(text: str, has_duration: bool = True) -> str:
+    replacements = {
+        "Dejámeme": "Dejame",
+        "vamos naturalizar": "vamos a naturalizar",
+        "dejamelo": "dejámelo",
+        "que ya no sorpresa": "que ya no sorprenden",
+        "ya no sorpresa": "ya no sorprenden",
+        "DATos": "DATOS",
+        "no anda": "no funciona",
+    }
+    out = text
+    for bad, good in replacements.items():
+        out = out.replace(bad, good)
+    out = re.sub(r"\bque ya no sorpres[a-z]*\b", "que ya no sorprenden", out, flags=re.IGNORECASE)
+    if not has_duration:
+        out = re.sub(r"\(\s*\d+\s*[-–]\s*\d+\s*s(?:eg)?\s*\)", "(sin marca de tiempo)", out, flags=re.IGNORECASE)
+        out = re.sub(r"\b\d{1,2}:\d{2}\b", "N/D", out)
     return out
 
 
@@ -1414,7 +2120,8 @@ async def analizar_url(req: UrlAnalisisRequest):
 
     texto_ia, err = await _call_gemini(prompt)
     analisis_limpio = _clean_spanish_copy(
-        texto_ia or f"No se pudo obtener respuesta de Gemini ({err or 'sin detalle'})."
+        texto_ia or f"No se pudo obtener respuesta de Gemini ({err or 'sin detalle'}).",
+        has_duration=dur_valid is not None,
     )
 
     metricas_detalle = {
