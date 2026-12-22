@@ -1,4 +1,5 @@
 import csv
+import hashlib
 import io
 import json
 import os
@@ -9,7 +10,7 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 import psycopg
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -94,6 +95,32 @@ def init_db():
             "ALTER TABLE metricas ADD COLUMN IF NOT EXISTS diagnostico_ia TEXT DEFAULT '';",
         ]:
             conn.execute(sql)
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS metricas_snapshots (
+                id SERIAL PRIMARY KEY,
+                metrica_id INTEGER REFERENCES metricas(id) ON DELETE CASCADE,
+                url TEXT NOT NULL,
+                url_hash TEXT NOT NULL,
+                captured_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                fuente TEXT NOT NULL DEFAULT 'scraper',
+                vistas BIGINT,
+                me_gusta BIGINT,
+                comentarios BIGINT,
+                compartidos BIGINT,
+                guardados BIGINT,
+                alcance BIGINT,
+                duracion_seg INTEGER,
+                confianza TEXT NOT NULL DEFAULT 'media'
+            );
+            """
+        )
+        conn.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_snapshots_url_hash_time
+                ON metricas_snapshots(url_hash, captured_at DESC);
+            """
+        )
 
 
 @app.on_event("startup")
@@ -1136,6 +1163,130 @@ def _search_viral_shorts(query: str, limit: int = 6) -> List[Dict[str, Any]]:
     acumulados.sort(key=lambda x: x.get("vistas", 0), reverse=True)
     return acumulados[:limit]
 
+class SnapshotManualIn(BaseModel):
+    url: str
+    metrica_id: Optional[int] = None
+    fuente: str = "manual"
+    vistas: Optional[int] = None
+    alcance: Optional[int] = None
+    me_gusta: Optional[int] = None
+    comentarios: Optional[int] = None
+    compartidos: Optional[int] = None
+    guardados: Optional[int] = None
+    duracion_seg: Optional[int] = None
+    confianza: str = "alta"
+
+
+def _url_hash(url: str) -> str:
+    return hashlib.sha256(url.strip().encode("utf-8")).hexdigest()[:16]
+
+
+def _metric_item(value: Optional[int], source: str) -> Dict[str, Any]:
+    available = value is not None and value >= 0
+    return {
+        "valor": value if available else None,
+        "origen": source if available else "no_disponible",
+        "disponible": available,
+    }
+
+
+def _compute_traction_from_history(
+    url_hash: str,
+    likes: Optional[int],
+    comments: Optional[int],
+    views: Optional[int],
+    shares: Optional[int],
+) -> Dict[str, Any]:
+    ratio_cl = round(comments / likes, 4) if (comments is not None and likes and likes > 0) else None
+    interactions_total = sum(v for v in (likes, comments, shares) if v is not None and v >= 0)
+    engagement_real_pct = (
+        round((interactions_total / views) * 100.0, 2)
+        if (views is not None and views > 0)
+        else None
+    )
+
+    delta_likes = None
+    delta_comments = None
+    velocidad_hora = None
+
+    with get_conn() as conn:
+        row = conn.execute(
+            """
+            SELECT me_gusta, comentarios, captured_at
+            FROM metricas_snapshots
+            WHERE url_hash = %s
+            ORDER BY captured_at DESC
+            LIMIT 1
+            """,
+            (url_hash,),
+        ).fetchone()
+
+    if row:
+        prev_likes, prev_comments, prev_ts = row
+        if likes is not None and prev_likes is not None:
+            delta_likes = likes - prev_likes
+        if comments is not None and prev_comments is not None:
+            delta_comments = comments - prev_comments
+        if prev_ts is not None and delta_likes is not None:
+            now_ts = datetime.now(timezone.utc)
+            if prev_ts.tzinfo is None:
+                prev_ts = prev_ts.replace(tzinfo=timezone.utc)
+            hours = max((now_ts - prev_ts).total_seconds() / 3600.0, 0.25)
+            velocidad_hora = round(delta_likes / hours, 2)
+
+    return {
+        "ratio_comentarios_likes": ratio_cl,
+        "engagement_real_pct": engagement_real_pct,
+        "delta_likes_prev": delta_likes,
+        "delta_comments_prev": delta_comments,
+        "velocidad_hora": velocidad_hora,
+    }
+
+
+def _save_metric_snapshot(
+    url: str,
+    fuente: str,
+    vistas: Optional[int],
+    me_gusta: Optional[int],
+    comentarios: Optional[int],
+    compartidos: Optional[int],
+    guardados: Optional[int],
+    alcance: Optional[int],
+    duracion_seg: Optional[int],
+    confianza: str,
+    metrica_id: Optional[int] = None,
+) -> int:
+    uh = _url_hash(url)
+    with get_conn() as conn:
+        row = conn.execute(
+            """
+            INSERT INTO metricas_snapshots (
+                metrica_id, url, url_hash, fuente, vistas, me_gusta,
+                comentarios, compartidos, guardados, alcance, duracion_seg, confianza
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
+            """,
+            (
+                metrica_id, url.strip(), uh, fuente, vistas, me_gusta,
+                comentarios, compartidos, guardados, alcance, duracion_seg, confianza,
+            ),
+        ).fetchone()
+    return int(row[0])
+
+
+def _clean_spanish_copy(text: str) -> str:
+    replacements = {
+        "Dejámeme": "Dejame",
+        "vamos naturalizar": "vamos a naturalizar",
+        "dejamelo": "dejámelo",
+    }
+    out = text
+    for bad, good in replacements.items():
+        out = out.replace(bad, good)
+    return out
+
+
 class UrlAnalisisRequest(BaseModel):
     url: str
     comuna: Optional[str] = "Comuna 14"
@@ -1146,6 +1297,11 @@ class UrlAnalisisRequest(BaseModel):
     retencion_manual_pct: Optional[float] = None
     compartidos_manuales: Optional[int] = None
     interacciones_manuales: Optional[int] = None
+    me_gusta_manuales: Optional[int] = None
+    comentarios_manuales: Optional[int] = None
+    guardados_manuales: Optional[int] = None
+    alcance_manual: Optional[int] = None
+    tono: str = "cronico"
     contexto: Optional[str] = None
 
 
@@ -1156,38 +1312,9 @@ async def analizar_url(req: UrlAnalisisRequest):
         raise HTTPException(status_code=400, detail="Ingresá una URL válida con http:// o https://")
 
     data = _extract_video_metadata(url)
-    vistas = req.vistas_manuales if (req.vistas_manuales is not None and req.vistas_manuales > 0) else data["vistas_publicas"]
-    compartidos = req.compartidos_manuales or 0
-    interacciones = (
-        req.interacciones_manuales
-        if (req.interacciones_manuales is not None and req.interacciones_manuales > 0)
-        else (data["likes_publicos"] + data["comentarios_publicos"] + compartidos)
-    )
-    retencion = req.retencion_manual_pct or 0.0
-    eng_pct, vir_pct = _compute_rates(vistas, vistas, compartidos, interacciones)
-
-    barrio = req.barrio or "Palermo"
-    comuna = req.comuna or _infer_comuna(barrio)
-    evento = req.evento or ""
-    tematica = req.tematica or "Movilidad Urbana"
-
-    prompt = (
-        "Actuá como analista de comunicación política urbana, retención en video corto y estrategia en CABA.\n"
-        f"URL analizada: {url}\n"
-        f"Territorio: comuna={comuna}, barrio={barrio}, evento={evento or 'General'}, temática={tematica}\n"
-        f"Metadatos: creador={data['uploader'] or 'N/D'}, título/caption={data['titulo'] or 'N/D'}, "
-        f"duración={data['duracion_seg']}s\n"
-        f"Métricas: vistas={vistas}, interacciones={interacciones}, compartidos={compartidos}, "
-        f"retención={retencion}%, engagement_estimado={eng_pct}%, viralidad_estimada={vir_pct}%\n"
-        f"Contexto / speech pegado por el usuario: {req.contexto or 'Análisis de pieza de equipo / referencia en CABA'}.\n"
-        "Entregá en español:\n"
-        "1) Escala de valoración (1 a 10) de Gancho/Hook, Claridad del Argumento, Potencial de Viralización y Anclaje en CABA.\n"
-        "2) Análisis crítico del enfoque/speech y qué ajustar en segundos clave.\n"
-        "3) Versión mejorada con estructura G-D-P-C, propuesta de Collab y borrador de 3 tuits para X."
-    )
-
     audio_res = _download_and_transcribe_audio(url)
-    if not (audio_res.get("ok") or audio_res.get("transcripcion_ok")) or not (audio_res.get("transcripcion") or "").strip():
+    transcripcion = (audio_res.get("transcripcion") or "").strip()
+    if not (audio_res.get("ok") or audio_res.get("transcripcion_ok")) or not transcripcion:
         raise HTTPException(
             status_code=422,
             detail={
@@ -1196,29 +1323,199 @@ async def analizar_url(req: UrlAnalisisRequest):
                 "fuente": data.get("extraccion_nota", "metadatos-web"),
             },
         )
-    prompt = prompt + f"\nTranscripción real del audio ({audio_res.get('motor', 'N/D')}): {audio_res['transcripcion']}\n"
+
+    src_note = data.get("extraccion_nota", "scraper")
+    vistas = req.vistas_manuales if req.vistas_manuales is not None else (data.get("vistas_publicas") or None)
+    vistas_src = "manual" if req.vistas_manuales is not None else src_note
+
+    likes = req.me_gusta_manuales if req.me_gusta_manuales is not None else (data.get("likes_publicos") or None)
+    likes_src = "manual" if req.me_gusta_manuales is not None else src_note
+
+    comments = req.comentarios_manuales if req.comentarios_manuales is not None else (data.get("comentarios_publicos") or None)
+    comments_src = "manual" if req.comentarios_manuales is not None else src_note
+
+    shares = req.compartidos_manuales
+    shares_src = "manual" if req.compartidos_manuales is not None else "no_disponible"
+
+    saves = req.guardados_manuales
+    saves_src = "manual" if req.guardados_manuales is not None else "no_disponible"
+
+    reach = req.alcance_manual
+    reach_src = "manual" if req.alcance_manual is not None else "no_disponible"
+
+    dur = data.get("duracion_seg")
+    dur_valid = dur if (isinstance(dur, (int, float)) and dur > 0) else None
+
+    faltantes: List[str] = []
+    if dur_valid is None:
+        faltantes.append("duracion_seg")
+    if vistas is None:
+        faltantes.append("vistas")
+    if shares is None:
+        faltantes.append("compartidos")
+    if saves is None:
+        faltantes.append("guardados")
+    if reach is None:
+        faltantes.append("alcance")
+
+    confianza = "alta" if len(faltantes) <= 1 else ("media" if len(faltantes) <= 3 else "baja")
+    uh = _url_hash(url)
+    traccion = _compute_traction_from_history(uh, likes, comments, vistas, shares)
+
+    snapshot_id = _save_metric_snapshot(
+        url=url,
+        fuente=src_note,
+        vistas=vistas,
+        me_gusta=likes,
+        comentarios=comments,
+        compartidos=shares,
+        guardados=saves,
+        alcance=reach,
+        duracion_seg=int(dur_valid) if dur_valid is not None else None,
+        confianza=confianza,
+    )
+
+    interacciones = (
+        req.interacciones_manuales
+        if req.interacciones_manuales is not None
+        else sum(v for v in (likes, comments, shares) if v is not None and v >= 0)
+    )
+    retencion = req.retencion_manual_pct or 0.0
+    eng_pct = traccion["engagement_real_pct"] if traccion["engagement_real_pct"] is not None else 0.0
+    vir_pct = 0.0
+
+    barrio = req.barrio or "Palermo"
+    comuna = req.comuna or _infer_comuna(barrio)
+    evento = req.evento or ""
+    tematica = req.tematica or "Movilidad Urbana"
+    tono = (req.tono or "cronico").strip().lower()
+
+    prompt = (
+        "Actuá como analista de comunicación urbana en CABA. REGLA ESTRICTA ANTI-ALUCINACIONES:\n"
+        "- NO inventes calles, líneas, tiempos de viaje, causas técnicas ni métricas que no estén en los datos provistos.\n"
+        "- Separá SIEMPRE 'HECHOS VERIFICADOS' (solo transcripción/metadatos) de 'INFERENCIAS' (marcadas explícitamente).\n"
+        "- Si duracion_seg es N/D, NO finjas cortes exactos de segundos.\n"
+        f"- Registro/tono solicitado: {tono} (denuncia | cronico | explicativo | humor).\n"
+        f"URL: {url}\n"
+        f"Territorio: comuna={comuna}, barrio={barrio}, evento={evento or 'N/D'}, temática={tematica}\n"
+        f"Metadatos: creador={data.get('uploader') or 'N/D'}, título={data.get('titulo') or 'N/D'}, duración={dur_valid or 'N/D'}\n"
+        f"Métricas reales: vistas={vistas if vistas is not None else 'N/D'}, me_gusta={likes if likes is not None else 'N/D'}, "
+        f"comentarios={comments if comments is not None else 'N/D'}, compartidos={shares if shares is not None else 'N/D'}, "
+        f"guardados={saves if saves is not None else 'N/D'}, alcance={reach if reach is not None else 'N/D'}\n"
+        f"Campos faltantes: {', '.join(faltantes) if faltantes else 'ninguno'}. Confianza: {confianza}.\n"
+        f"Contexto usuario: {req.contexto or 'N/D'}.\n"
+        f"Transcripción real ({audio_res.get('motor', 'N/D')}): {transcripcion}\n"
+        "Entregá en español:\n"
+        "1) HECHOS VERIFICADOS vs INFERENCIAS.\n"
+        "2) Escala (1-10) con aclaración de degradación si faltan datos.\n"
+        "3) Ajustes recomendados (sin inventar segundos si falta duración).\n"
+        "4) Guion G-D-P-C, propuesta de Collab y 3 posts para X (español rioplatense limpio)."
+    )
 
     texto_ia, err = await _call_gemini(prompt)
+    analisis_limpio = _clean_spanish_copy(
+        texto_ia or f"No se pudo obtener respuesta de Gemini ({err or 'sin detalle'})."
+    )
+
+    metricas_detalle = {
+        "vistas": _metric_item(vistas, vistas_src),
+        "me_gusta": _metric_item(likes, likes_src),
+        "comentarios": _metric_item(comments, comments_src),
+        "compartidos": _metric_item(shares, shares_src),
+        "guardados": _metric_item(saves, saves_src),
+        "alcance": _metric_item(reach, reach_src),
+    }
+
     return {
         "url": url,
+        "url_hash": uh,
+        "snapshot_id": snapshot_id,
         "comuna": comuna,
         "barrio": barrio,
         "evento": evento,
+        "tono": tono,
         "metadatos": {
-            "titulo": data["titulo"],
-            "creador": data["uploader"],
-            "duracion_seg": data["duracion_seg"],
-            "vistas": vistas,
+            "titulo": data.get("titulo"),
+            "creador": data.get("uploader"),
+            "duracion_seg": dur_valid,
+            "vistas": vistas or 0,
             "interacciones": interacciones,
-            "compartidos": compartidos,
+            "compartidos": shares or 0,
             "retencion_pct": retencion,
             "engagement_pct": eng_pct,
             "viralidad_pct": vir_pct,
-            "fuente": data["extraccion_nota"],
+            "fuente": src_note,
         },
-        "analisis": texto_ia or f"No se pudo obtener respuesta de Gemini ({err or 'sin detalle'}).",
+        "metricas_detalle": metricas_detalle,
+        "traccion": traccion,
+        "evidencia": {
+            "confianza": confianza,
+            "faltantes": faltantes,
+            "transcripcion_motor": audio_res.get("motor", "N/D"),
+        },
+        "analisis": analisis_limpio,
         "motor": f"gemini:{GEMINI_MODEL}" if texto_ia else "fallback",
     }
+
+
+@app.get("/api/metricas/historico")
+def obtener_historico_metricas(url: str = Query(..., min_length=5), limit: int = Query(50, ge=1, le=300)):
+    uh = _url_hash(url)
+    with get_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, metrica_id, captured_at, fuente, vistas, me_gusta,
+                   comentarios, compartidos, guardados, alcance, duracion_seg, confianza
+            FROM metricas_snapshots
+            WHERE url_hash = %s
+            ORDER BY captured_at ASC
+            LIMIT %s
+            """,
+            (uh, limit),
+        ).fetchall()
+
+    items = [
+        {
+            "id": r[0],
+            "metrica_id": r[1],
+            "captured_at": r[2].isoformat() if r[2] else None,
+            "fuente": r[3],
+            "vistas": r[4],
+            "me_gusta": r[5],
+            "comentarios": r[6],
+            "compartidos": r[7],
+            "guardados": r[8],
+            "alcance": r[9],
+            "duracion_seg": r[10],
+            "confianza": r[11],
+        }
+        for r in rows
+    ]
+    return {"url": url.strip(), "url_hash": uh, "count": len(items), "snapshots": items}
+
+
+@app.post("/api/metricas/snapshots/manual")
+def cargar_snapshot_manual(item: SnapshotManualIn):
+    url = item.url.strip()
+    if not (url.startswith("http://") or url.startswith("https://")):
+        raise HTTPException(status_code=400, detail="Ingresá una URL válida con http:// o https://")
+
+    snap_id = _save_metric_snapshot(
+        url=url,
+        fuente=item.fuente or "manual",
+        vistas=item.vistas,
+        me_gusta=item.me_gusta,
+        comentarios=item.comentarios,
+        compartidos=item.compartidos,
+        guardados=item.guardados,
+        alcance=item.alcance,
+        duracion_seg=item.duracion_seg,
+        confianza=item.confianza or "alta",
+        metrica_id=item.metrica_id,
+    )
+    uh = _url_hash(url)
+    traccion = _compute_traction_from_history(uh, item.me_gusta, item.comentarios, item.vistas, item.compartidos)
+    return {"ok": True, "snapshot_id": snap_id, "url_hash": uh, "traccion": traccion}
 
 
 class SpeechPreRodajeRequest(BaseModel):
