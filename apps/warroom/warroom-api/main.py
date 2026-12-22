@@ -1464,16 +1464,6 @@ async def analizar_url(req: UrlAnalisisRequest):
     return {"guion": guion_base, "motor": "heuristic-v2"}
 
 
-@app.post("/api/analizar")
-async def analizar_pieza(req: AnalisisRequest):
-    return await _run_analisis_pieza(
-        req.registro or {},
-        req.contexto or "",
-        req.comuna,
-        req.barrio,
-        req.evento,
-    )
-
 
 @app.post("/api/analizar/{video_id}")
 async def analizar_por_id(
@@ -1972,25 +1962,6 @@ def _save_metric_snapshot(
         ).fetchone()
     return int(row[0])
 
-
-def _clean_spanish_copy(text: str, has_duration: bool = True) -> str:
-    replacements = {
-        "Dejámeme": "Dejame",
-        "vamos naturalizar": "vamos a naturalizar",
-        "dejamelo": "dejámelo",
-        "que ya no sorpresa": "que ya no sorprenden",
-        "ya no sorpresa": "ya no sorprenden",
-        "DATos": "DATOS",
-        "no anda": "no funciona",
-    }
-    out = text
-    for bad, good in replacements.items():
-        out = out.replace(bad, good)
-    out = re.sub(r"\bque ya no sorpres[a-z]*\b", "que ya no sorprenden", out, flags=re.IGNORECASE)
-    if not has_duration:
-        out = re.sub(r"\(\s*\d+\s*[-–]\s*\d+\s*s(?:eg)?\s*\)", "(sin marca de tiempo)", out, flags=re.IGNORECASE)
-        out = re.sub(r"\b\d{1,2}:\d{2}\b", "N/D", out)
-    return out
 
 
 class UrlAnalisisRequest(BaseModel):
