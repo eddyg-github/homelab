@@ -19,7 +19,7 @@ spec:
   template:
     metadata:
       annotations:
-        backup.velero.io/backup-volumes: jellyfin-config
+        backup.velero.io/backup-volumes-excludes: jellyfin-config
       labels:
         app: jellyfin
         app.kubernetes.io/component: media-server
