@@ -17,7 +17,7 @@ spec:
       labels:
         app: qbittorrent
       annotations:
-        backup.velero.io/backup-volumes: config
+        backup.velero.io/backup-volumes-excludes: config
     spec:
       containers:
       - env:
