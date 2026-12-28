@@ -17,7 +17,7 @@ spec:
       labels:
         app: open-webui
       annotations:
-        backup.velero.io/backup-volumes: data
+        backup.velero.io/backup-volumes-excludes: data
     spec:
       containers:
       - env:
