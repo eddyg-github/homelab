@@ -28,7 +28,7 @@ spec:
       labels:
         app: vaultwarden
       annotations:
-        backup.velero.io/backup-volumes: data
+        backup.velero.io/backup-volumes-excludes: data
     spec:
       securityContext:
         runAsUser: 1000
