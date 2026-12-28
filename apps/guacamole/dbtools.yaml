@@ -89,7 +89,6 @@ spec:
       labels:
         app: guac-dumps-holder
       annotations:
-        backup.velero.io/backup-volumes: dumps
     spec:
       containers:
       - name: holder
