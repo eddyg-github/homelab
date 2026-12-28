@@ -28,7 +28,7 @@ spec:
       labels:
         app: nextcloud
       annotations:
-        backup.velero.io/backup-volumes: html
+        backup.velero.io/backup-volumes-excludes: html
     spec:
       securityContext:
         seccompProfile:
