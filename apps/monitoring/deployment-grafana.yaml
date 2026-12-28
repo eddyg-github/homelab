@@ -18,7 +18,7 @@ spec:
         app: grafana
       annotations:
         checksum/dashboards: \"0da6acfa0635\"
-        backup.velero.io/backup-volumes: gdata
+        backup.velero.io/backup-volumes-excludes: gdata
     spec:
       containers:
       - env:
