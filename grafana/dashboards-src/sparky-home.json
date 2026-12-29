@@ -2934,6 +2934,93 @@
       "panels": []
     },
     {
+      "id": 52,
+      "type": "stat",
+      "title": "StackPort activo",
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 0,
+        "y": 89
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "lab_docker_container_running{name=~\".*stackport.*\"}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "VictoriaMetrics"
+      }
+    },
+    {
+      "id": 54,
+      "type": "timeseries",
+      "title": "StackPort CPU %",
+      "gridPos": {
+        "h": 5,
+        "w": 9,
+        "x": 6,
+        "y": 89
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "lab_docker_container_cpu_percent{name=~\".*stackport.*\"}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "VictoriaMetrics"
+      }
+    },
+    {
+      "id": 55,
+      "type": "timeseries",
+      "title": "StackPort memoria",
+      "gridPos": {
+        "h": 5,
+        "w": 9,
+        "x": 15,
+        "y": 89
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "lab_docker_container_memory_bytes{name=~\".*stackport.*\"}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "VictoriaMetrics"
+      }
+    },
+    {
       "id": 43,
       "type": "stat",
       "title": "Docker",
@@ -3435,35 +3522,6 @@
       }
     },
     {
-      "id": 52,
-      "type": "stat",
-      "title": "StackPort activo",
-      "gridPos": {
-        "h": 4,
-        "w": 6,
-        "x": 0,
-        "y": 85
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "lab_docker_container_running{name=~\".*stackport.*\"}",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "VictoriaMetrics"
-      }
-    },
-    {
       "id": 53,
       "type": "stat",
       "title": "LocalStack activo",
@@ -3484,64 +3542,6 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short"
-        },
-        "overrides": []
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "VictoriaMetrics"
-      }
-    },
-    {
-      "id": 54,
-      "type": "timeseries",
-      "title": "StackPort CPU %",
-      "gridPos": {
-        "h": 6,
-        "w": 6,
-        "x": 12,
-        "y": 85
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "lab_docker_container_cpu_percent{name=~\".*stackport.*\"}",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent"
-        },
-        "overrides": []
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "VictoriaMetrics"
-      }
-    },
-    {
-      "id": 55,
-      "type": "timeseries",
-      "title": "StackPort memoria",
-      "gridPos": {
-        "h": 6,
-        "w": 6,
-        "x": 18,
-        "y": 85
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "lab_docker_container_memory_bytes{name=~\".*stackport.*\"}",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "bytes"
         },
         "overrides": []
       },
