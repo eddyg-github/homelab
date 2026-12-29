@@ -2934,93 +2934,6 @@
       "panels": []
     },
     {
-      "id": 52,
-      "type": "stat",
-      "title": "StackPort activo",
-      "gridPos": {
-        "h": 5,
-        "w": 6,
-        "x": 0,
-        "y": 89
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "lab_docker_container_running{name=~\".*stackport.*\"}",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "VictoriaMetrics"
-      }
-    },
-    {
-      "id": 54,
-      "type": "timeseries",
-      "title": "StackPort CPU %",
-      "gridPos": {
-        "h": 5,
-        "w": 9,
-        "x": 6,
-        "y": 89
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "lab_docker_container_cpu_percent{name=~\".*stackport.*\"}",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent"
-        },
-        "overrides": []
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "VictoriaMetrics"
-      }
-    },
-    {
-      "id": 55,
-      "type": "timeseries",
-      "title": "StackPort memoria",
-      "gridPos": {
-        "h": 5,
-        "w": 9,
-        "x": 15,
-        "y": 89
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "lab_docker_container_memory_bytes{name=~\".*stackport.*\"}",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "bytes"
-        },
-        "overrides": []
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "VictoriaMetrics"
-      }
-    },
-    {
       "id": 43,
       "type": "stat",
       "title": "Docker",
@@ -3220,6 +3133,93 @@
       "transparent": true
     },
     {
+      "id": 52,
+      "type": "stat",
+      "title": "StackPort activo",
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 0,
+        "y": 79
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "lab_docker_container_running{name=~\".*stackport.*\"}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "VictoriaMetrics"
+      }
+    },
+    {
+      "id": 54,
+      "type": "timeseries",
+      "title": "StackPort CPU %",
+      "gridPos": {
+        "h": 5,
+        "w": 9,
+        "x": 6,
+        "y": 79
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "lab_docker_container_cpu_percent{name=~\".*stackport.*\"}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "VictoriaMetrics"
+      }
+    },
+    {
+      "id": 55,
+      "type": "timeseries",
+      "title": "StackPort memoria",
+      "gridPos": {
+        "h": 5,
+        "w": 9,
+        "x": 15,
+        "y": 79
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "lab_docker_container_memory_bytes{name=~\".*stackport.*\"}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "VictoriaMetrics"
+      }
+    },
+    {
       "id": 46,
       "type": "stat",
       "title": "Contenedores corriendo",
@@ -3336,7 +3336,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 79
+        "y": 84
       },
       "panels": []
     },
@@ -3348,7 +3348,7 @@
         "h": 5,
         "w": 8,
         "x": 0,
-        "y": 80
+        "y": 85
       },
       "targets": [
         {
@@ -3415,7 +3415,7 @@
         "h": 5,
         "w": 8,
         "x": 8,
-        "y": 80
+        "y": 85
       },
       "targets": [
         {
@@ -3472,7 +3472,7 @@
         "h": 5,
         "w": 8,
         "x": 16,
-        "y": 80
+        "y": 85
       },
       "targets": [
         {
@@ -3519,35 +3519,6 @@
         "colorMode": "background",
         "graphMode": "none",
         "justifyMode": "auto"
-      }
-    },
-    {
-      "id": 53,
-      "type": "stat",
-      "title": "LocalStack activo",
-      "gridPos": {
-        "h": 4,
-        "w": 6,
-        "x": 6,
-        "y": 85
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "lab_localstack_up",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "VictoriaMetrics"
       }
     }
   ]
