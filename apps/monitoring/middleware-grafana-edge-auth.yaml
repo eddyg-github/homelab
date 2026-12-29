@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: grafana-edge-auth
+  namespace: monitoring
+type: Opaque
+data:
+  users: dnBuYWRtaW46JDJiJDEyJE1TcDZJSERld2ZiMUguVmp6VGFra2VSd1FicmNnUWV6SU5ja2Z3MVFTZ0M0aGpVZnBzeEh5
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: grafana-edge-auth
+  namespace: monitoring
+spec:
+  basicAuth:
+    secret: grafana-edge-auth
+    removeHeader: true
