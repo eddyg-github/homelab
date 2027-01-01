@@ -1945,6 +1945,13 @@ async def analizar_url(req: UrlAnalisisRequest):
         texto_ia or f"No se pudo obtener respuesta de Gemini ({err or 'sin detalle'}).",
         has_duration=dur_valid is not None,
     )
+    if "trolebús" not in transcripcion.lower() and "trolebus" not in transcripcion.lower():
+        analisis_limpio = re.sub(
+            r"\s*(?:o\s+)?troleb[uú]s(?:/medio\s+guiado)?",
+            "",
+            analisis_limpio,
+            flags=re.IGNORECASE,
+        )
 
     metricas_detalle = {
         "vistas": _metric_item(vistas, vistas_src),
