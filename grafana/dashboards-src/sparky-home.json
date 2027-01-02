@@ -3524,7 +3524,7 @@
     {
       "id": 56,
       "type": "row",
-      "title": "Jobs y Cronjobs (sparky)",
+      "title": "Jobs y Timers — unificado",
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -3545,14 +3545,14 @@
       "gridPos": {
         "x": 0,
         "y": 91,
-        "w": 6,
-        "h": 5
+        "w": 4,
+        "h": 7
       },
       "targets": [
         {
           "refId": "A",
           "instant": true,
-          "expr": "count(max by (exported_job) (sparky_cron_last_exit_code{host=\"sparky\"}) != 0) or vector(0)"
+          "expr": "count(max by (job) (sparky_job_last_exit_code{host=\"sparky\"}) != 0) or vector(0)"
         }
       ],
       "options": {
@@ -3593,17 +3593,17 @@
         "uid": "P4169E866C3094E38"
       },
       "gridPos": {
-        "x": 6,
+        "x": 4,
         "y": 91,
-        "w": 18,
-        "h": 5
+        "w": 11,
+        "h": 7
       },
       "targets": [
         {
           "refId": "A",
           "instant": true,
           "format": "table",
-          "expr": "max by (exported_job) (sparky_cron_last_exit_code{host=\"sparky\"})"
+          "expr": "max by (job, kind) (sparky_job_last_exit_code{host=\"sparky\"})"
         }
       ],
       "transformations": [
@@ -3614,7 +3614,8 @@
               "Time": true
             },
             "renameByName": {
-              "exported_job": "Job",
+              "job": "Job",
+              "kind": "Tipo",
               "Value": "Exit"
             }
           }
@@ -3669,43 +3670,16 @@
     },
     {
       "id": 59,
-      "type": "timeseries",
-      "title": "Jobs — duración (s)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "P4169E866C3094E38"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 96,
-        "w": 12,
-        "h": 7
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "legendFormat": "{{exported_job}}",
-          "expr": "max by (exported_job) (sparky_cron_duration_seconds{host=\"sparky\"})"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s"
-        }
-      }
-    },
-    {
-      "id": 60,
       "type": "table",
-      "title": "Jobs — hace (min)",
+      "title": "Jobs — última corrida (min)",
       "datasource": {
         "type": "prometheus",
         "uid": "P4169E866C3094E38"
       },
       "gridPos": {
-        "x": 12,
-        "y": 96,
-        "w": 12,
+        "x": 15,
+        "y": 91,
+        "w": 9,
         "h": 7
       },
       "targets": [
@@ -3713,7 +3687,7 @@
           "refId": "A",
           "instant": true,
           "format": "table",
-          "expr": "(time() - max by (exported_job) (sparky_cron_last_run_timestamp_seconds{host=\"sparky\"})) / 60"
+          "expr": "(time() - max by (job) (sparky_job_last_run_timestamp_seconds{host=\"sparky\"})) / 60"
         }
       ],
       "transformations": [
@@ -3724,7 +3698,7 @@
               "Time": true
             },
             "renameByName": {
-              "exported_job": "Job",
+              "job": "Job",
               "Value": "Minutos"
             }
           }
@@ -3736,6 +3710,33 @@
           "custom": {
             "align": "left"
           }
+        }
+      }
+    },
+    {
+      "id": 60,
+      "type": "timeseries",
+      "title": "Jobs — duración (s)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "P4169E866C3094E38"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 98,
+        "w": 24,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{job}}",
+          "expr": "max by (job) (sparky_job_duration_seconds{host=\"sparky\"} > 0)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
         }
       }
     }
