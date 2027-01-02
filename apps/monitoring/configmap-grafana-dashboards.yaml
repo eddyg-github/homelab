@@ -1399,16 +1399,25 @@ data:
     \             \"Value\": \"Minutos\",\n              \"exported_job\": \"Job\"\
     \n            }\n          }\n        }\n      ],\n      \"fieldConfig\": {\n\
     \        \"defaults\": {\n          \"decimals\": 1,\n          \"custom\": {\n\
-    \            \"align\": \"left\"\n          }\n        }\n      }\n    },\n  \
-    \  {\n      \"id\": 60,\n      \"type\": \"timeseries\",\n      \"title\": \"\
-    Jobs — duración (s)\",\n      \"datasource\": {\n        \"type\": \"prometheus\"\
-    ,\n        \"uid\": \"P4169E866C3094E38\"\n      },\n      \"gridPos\": {\n  \
-    \      \"x\": 0,\n        \"y\": 105,\n        \"w\": 24,\n        \"h\": 6\n\
-    \      },\n      \"targets\": [\n        {\n          \"refId\": \"A\",\n    \
-    \      \"legendFormat\": \"{{exported_job}}\",\n          \"expr\": \"max by (exported_job)\
-    \ (sparky_job_duration_seconds{host=\\\"sparky\\\"} > 0)\"\n        }\n      ],\n\
-    \      \"fieldConfig\": {\n        \"defaults\": {\n          \"unit\": \"s\"\n\
-    \        }\n      }\n    }\n  ]\n}"
+    \            \"align\": \"left\"\n          }\n        },\n        \"overrides\"\
+    : [\n          {\n            \"matcher\": {\n              \"id\": \"byName\"\
+    ,\n              \"options\": \"Minutos\"\n            },\n            \"properties\"\
+    : [\n              {\n                \"id\": \"mappings\",\n                \"\
+    value\": [\n                  {\n                    \"type\": \"range\",\n  \
+    \                  \"options\": {\n                      \"from\": 20000000,\n\
+    \                      \"to\": 1000000000000.0,\n                      \"result\"\
+    : {\n                        \"text\": \"Nunca\",\n                        \"\
+    color\": \"dark-slate\"\n                      }\n                    }\n    \
+    \              }\n                ]\n              }\n            ]\n        \
+    \  }\n        ]\n      }\n    },\n    {\n      \"id\": 60,\n      \"type\": \"\
+    timeseries\",\n      \"title\": \"Jobs — duración (s)\",\n      \"datasource\"\
+    : {\n        \"type\": \"prometheus\",\n        \"uid\": \"P4169E866C3094E38\"\
+    \n      },\n      \"gridPos\": {\n        \"x\": 0,\n        \"y\": 105,\n   \
+    \     \"w\": 24,\n        \"h\": 6\n      },\n      \"targets\": [\n        {\n\
+    \          \"refId\": \"A\",\n          \"legendFormat\": \"{{exported_job}}\"\
+    ,\n          \"expr\": \"max by (exported_job) (sparky_job_duration_seconds{host=\\\
+    \"sparky\\\"} > 0)\"\n        }\n      ],\n      \"fieldConfig\": {\n        \"\
+    defaults\": {\n          \"unit\": \"s\"\n        }\n      }\n    }\n  ]\n}"
   servidor.json: "{\n \"uid\": \"lab-servidor\",\n \"title\": \"Servidor (sparky)\"\
     ,\n \"schemaVersion\": 39,\n \"version\": 1,\n \"editable\": true,\n \"tags\"\
     : [\n  \"lab\"\n ],\n \"time\": {\n  \"from\": \"now-6h\",\n  \"to\": \"now\"\n\

@@ -3710,7 +3710,33 @@
           "custom": {
             "align": "left"
           }
-        }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Minutos"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "range",
+                    "options": {
+                      "from": 20000000,
+                      "to": 1000000000000.0,
+                      "result": {
+                        "text": "Nunca",
+                        "color": "dark-slate"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
       }
     },
     {
