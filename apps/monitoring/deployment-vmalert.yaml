@@ -28,7 +28,7 @@ spec:
         - -datasource.url=http://victoriametrics.monitoring.svc.cluster.local:8428
         - -remoteWrite.url=http://victoriametrics.monitoring.svc.cluster.local:8428
         - -rule=/rules/rules.yaml
-          - -rule=/rules-cron/sparky-cron.rules.yaml
+        - -rule=/rules-cron/sparky-cron.rules.yaml
         - -evaluationInterval=60s
         - -notifier.url=http://alertmanager.monitoring.svc.cluster.local:9093
         image: victoriametrics/vmalert:v1.93.4
@@ -48,10 +48,10 @@ spec:
         terminationMessagePolicy: File
         volumeMounts:
         - mountPath: /rules
+          name: rules
         - name: sparky-cron-alerts
           mountPath: /rules-cron
           readOnly: true
-          name: rules
       dnsPolicy: ClusterFirst
       restartPolicy: Always
       schedulerName: default-scheduler
@@ -61,7 +61,7 @@ spec:
       - configMap:
           defaultMode: 420
           name: vmalert-rules
+        name: rules
       - name: sparky-cron-alerts
         configMap:
           name: sparky-cron-alerts
-        name: rules
