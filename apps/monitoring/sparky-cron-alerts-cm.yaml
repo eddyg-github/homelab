@@ -6,7 +6,7 @@ data:
         interval: 1m
         rules:
           - alert: SparkyCronFailed
-            expr: sparky_cron_last_exit_code{host="sparky"} != 0
+            expr: sparky_job_last_exit_code{host="sparky"} != 0
             for: 1m
             labels:
               severity: critical
@@ -16,10 +16,10 @@ data:
               description: "Exit code {{ $value }} en {{ $labels.exported_job }} (host={{ $labels.host }})."
           - alert: SparkyCronStale5m
             expr: |
-              (time() - sparky_cron_last_run_timestamp_seconds{
+              (time() - sparky_job_last_run_timestamp_seconds{
                 host="sparky",
                 exported_job=~"sync_traefik_dnat|sync_immich_ip|sync_ig_cookies"
-              }) > 1800
+               > 0}) > 1800
             for: 5m
             labels:
               severity: warning
@@ -32,10 +32,10 @@ data:
         rules:
           - alert: SparkyCronJellyfinStale
             expr: |
-              (time() - sparky_cron_last_run_timestamp_seconds{
+              (time() - sparky_job_last_run_timestamp_seconds{
                 host="sparky",
                 exported_job=~"jellyfin_media_metadata|jellyfin_artist_images"
-              }) > 93600
+               > 0}) > 93600
             for: 15m
             labels:
               severity: warning
@@ -47,6 +47,6 @@ kind: ConfigMap
 metadata:
   annotations:
     kubectl.kubernetes.io/last-applied-configuration: |
-      {"apiVersion":"v1","data":{"sparky-cron.rules.yaml":"groups:\n  - name: sparky_cron_frequent\n    interval: 1m\n    rules:\n      - alert: SparkyCronFailed\n        expr: sparky_cron_last_exit_code{host=\"sparky\"} != 0\n        for: 1m\n        labels:\n          severity: critical\n          host: sparky\n        annotations:\n          summary: \"Cronjob {{ $labels.exported_job }} falló en sparky\"\n          description: \"Exit code {{ $value }} en {{ $labels.exported_job }} (host={{ $labels.host }}).\"\n      - alert: SparkyCronStale5m\n        expr: |\n          (time() - sparky_cron_last_run_timestamp_seconds{\n            host=\"sparky\",\n            exported_job=~\"sync_traefik_dnat|sync_immich_ip|sync_ig_cookies\"\n          }) \u003e 1800\n        for: 5m\n        labels:\n          severity: warning\n          host: sparky\n        annotations:\n          summary: \"Cronjob {{ $labels.exported_job }} sin correr hace \u003e30m\"\n          description: \"Última ejecución hace más de 30 minutos.\"\n  - name: sparky_cron_daily\n    interval: 15m\n    rules:\n      - alert: SparkyCronJellyfinStale\n        expr: |\n          (time() - sparky_cron_last_run_timestamp_seconds{\n            host=\"sparky\",\n            exported_job=~\"jellyfin_media_metadata|jellyfin_artist_images\"\n          }) \u003e 93600\n        for: 15m\n        labels:\n          severity: warning\n          host: sparky\n        annotations:\n          summary: \"Job diario {{ $labels.exported_job }} sin refrescar en 26h\"\n          description: \"Revisar cron diario de Jellyfin en sparky.\"\n"},"kind":"ConfigMap","metadata":{"annotations":{},"name":"sparky-cron-alerts","namespace":"monitoring"}}
+      {"apiVersion":"v1","data":{"sparky-cron.rules.yaml":"groups:\n  - name: sparky_cron_frequent\n    interval: 1m\n    rules:\n      - alert: SparkyCronFailed\n        expr: sparky_job_last_exit_code{host=\"sparky\"} != 0\n        for: 1m\n        labels:\n          severity: critical\n          host: sparky\n        annotations:\n          summary: \"Cronjob {{ $labels.exported_job }} falló en sparky\"\n          description: \"Exit code {{ $value }} en {{ $labels.exported_job }} (host={{ $labels.host }}).\"\n      - alert: SparkyCronStale5m\n        expr: |\n          (time() - sparky_job_last_run_timestamp_seconds{\n            host=\"sparky\",\n            exported_job=~\"sync_traefik_dnat|sync_immich_ip|sync_ig_cookies\"\n           > 0}) \u003e 1800\n        for: 5m\n        labels:\n          severity: warning\n          host: sparky\n        annotations:\n          summary: \"Cronjob {{ $labels.exported_job }} sin correr hace \u003e30m\"\n          description: \"Última ejecución hace más de 30 minutos.\"\n  - name: sparky_cron_daily\n    interval: 15m\n    rules:\n      - alert: SparkyCronJellyfinStale\n        expr: |\n          (time() - sparky_job_last_run_timestamp_seconds{\n            host=\"sparky\",\n            exported_job=~\"jellyfin_media_metadata|jellyfin_artist_images\"\n           > 0}) \u003e 93600\n        for: 15m\n        labels:\n          severity: warning\n          host: sparky\n        annotations:\n          summary: \"Job diario {{ $labels.exported_job }} sin refrescar en 26h\"\n          description: \"Revisar cron diario de Jellyfin en sparky.\"\n"},"kind":"ConfigMap","metadata":{"annotations":{},"name":"sparky-cron-alerts","namespace":"monitoring"}}
   name: sparky-cron-alerts
   namespace: monitoring
