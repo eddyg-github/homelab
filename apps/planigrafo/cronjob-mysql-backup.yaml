@@ -16,8 +16,11 @@ spec:
           - command:
             - sh
             - -c
-            - mysqldump -h mysql-service -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --databases planigrafo_db | gzip > /backup/planigrafo-`date +%F`.sql.gz && find /backup -name 'planigrafo-*.sql.gz'
-              -mtime +14 -delete
+            - mysqldump -h mysql-service -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction
+              --databases planigrafo_db | gzip > /backup/planigrafo-`date +%F`.sql.gz
+              && find /backup -name 'planigrafo-*.sql.gz' -mtime +14 -delete && ls
+              -1t /backup/planigrafo-*.sql.gz 2>/dev/null | tail -n +3 | xargs -r
+              rm -f
             env:
             - name: MYSQL_ROOT_PASSWORD
               valueFrom:
