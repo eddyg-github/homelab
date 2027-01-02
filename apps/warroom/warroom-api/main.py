@@ -1615,14 +1615,59 @@ def _extract_video_metadata(url: str) -> Dict[str, Any]:
     except Exception as exc:
         meta["extraccion_nota"] = f"yt-dlp-parcial:{_sanitize_error(exc)[:60]}"
 
-    if not meta["titulo"]:
+    if not meta["titulo"] or (meta["likes_publicos"] == 0 and meta["comentarios_publicos"] == 0):
         try:
+            import html as _html
+
+            def _parse_compact_count(raw: str) -> int:
+                s = (raw or "").strip().lower().replace(",", "").replace(" ", "")
+                if s.endswith("k"):
+                    return int(float(s[:-1]) * 1000)
+                if s.endswith("m"):
+                    return int(float(s[:-1]) * 1_000_000)
+                digits = re.sub(r"[^0-9]", "", s)
+                return int(digits) if digits else 0
+
             with httpx.Client(timeout=10.0, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0"}) as client:
                 resp = client.get(url)
                 if resp.status_code == 200:
-                    m = re.search(r"<title[^>]*>(.*?)</title>", resp.text, re.IGNORECASE | re.DOTALL)
-                    if m:
-                        meta["titulo"] = re.sub(r"\s+", " ", m.group(1)).strip()[:180]
+                    body = resp.text
+
+                    def _meta_content(prop: str) -> str:
+                        mm = re.search(
+                            rf'property="{prop}"\s+content="([^"]*)"|name="{prop}"\s+content="([^"]*)"',
+                            body,
+                            re.IGNORECASE,
+                        )
+                        return _html.unescape(mm.group(1) or mm.group(2)).strip() if mm else ""
+
+                    og_title = _meta_content("og:title")
+                    og_desc = _meta_content("og:description")
+                    tw_title = _meta_content("twitter:title")
+
+                    if not meta["titulo"]:
+                        if og_title:
+                            meta["titulo"] = re.sub(r"\s+", " ", og_title)[:180]
+                        else:
+                            m = re.search(r"<title[^>]*>(.*?)</title>", body, re.IGNORECASE | re.DOTALL)
+                            if m:
+                                meta["titulo"] = re.sub(r"\s+", " ", _html.unescape(m.group(1))).strip()[:180]
+
+                    if og_desc:
+                        m_likes = re.search(r"([\d.,]+\s*[kKmM]?)\s+(?:likes?|me\s+gusta)", og_desc, re.IGNORECASE)
+                        m_coms = re.search(r"([\d.,]+\s*[kKmM]?)\s+(?:comments?|comentarios?)", og_desc, re.IGNORECASE)
+                        m_user = re.search(r"-\s*([A-Za-z0-9_.]+)\s+on\s+", og_desc)
+                        if m_likes and meta["likes_publicos"] == 0:
+                            meta["likes_publicos"] = _parse_compact_count(m_likes.group(1))
+                        if m_coms and meta["comentarios_publicos"] == 0:
+                            meta["comentarios_publicos"] = _parse_compact_count(m_coms.group(1))
+                        if m_user and not meta["uploader"]:
+                            meta["uploader"] = m_user.group(1).strip()
+
+                    if not meta["uploader"] and tw_title:
+                        m_tw = re.search(r"\(@([A-Za-z0-9_.]+)\)", tw_title)
+                        if m_tw:
+                            meta["uploader"] = m_tw.group(1).strip()
         except Exception:
             pass
 
@@ -1833,6 +1878,53 @@ class UrlAnalisisRequest(BaseModel):
     contexto: Optional[str] = None
 
 
+
+def _get_latest_valid_snapshot(url: str) -> Optional[Dict[str, Any]]:
+    """Busca en Postgres el último snapshot con al menos una métrica numérica cargada."""
+    try:
+        uh_local = _url_hash(url)
+        with get_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT fuente, confianza, vistas, alcance, me_gusta,
+                           comentarios, compartidos, guardados, duracion_seg
+                    FROM metricas_snapshots
+                    WHERE url_hash = %s
+                      AND (
+                        vistas IS NOT NULL OR
+                        alcance IS NOT NULL OR
+                        me_gusta IS NOT NULL OR
+                        comentarios IS NOT NULL OR
+                        compartidos IS NOT NULL OR
+                        guardados IS NOT NULL
+                      )
+                    ORDER BY id DESC
+                    LIMIT 1
+                    """,
+                    (uh_local,),
+                )
+                row = cur.fetchone()
+        if not row:
+            return None
+        fuente, confianza, vistas, alcance, me_gusta, comentarios, compartidos, guardados, duracion_seg = row
+        return {
+            "fuente": "snapshot_manual" if fuente == "manual" else (fuente or "snapshot"),
+            "confianza": confianza or "alta",
+            "vistas": vistas,
+            "alcance": alcance,
+            "me_gusta": me_gusta,
+            "comentarios": comentarios,
+            "compartidos": compartidos,
+            "guardados": guardados,
+            "duracion_seg": duracion_seg,
+        }
+    except Exception:
+        return None
+
+
+
+
 @app.post("/api/analizar-url")
 async def analizar_url(req: UrlAnalisisRequest):
     url = req.url.strip()
@@ -1853,25 +1945,27 @@ async def analizar_url(req: UrlAnalisisRequest):
         )
 
     src_note = data.get("extraccion_nota", "scraper")
-    vistas = req.vistas_manuales if req.vistas_manuales is not None else (data.get("vistas_publicas") or None)
-    vistas_src = "manual" if req.vistas_manuales is not None else src_note
+    snap = _get_latest_valid_snapshot(url)
 
-    likes = req.me_gusta_manuales if req.me_gusta_manuales is not None else (data.get("likes_publicos") or None)
-    likes_src = "manual" if req.me_gusta_manuales is not None else src_note
+    def _resolve_metric(req_val, live_val, snap_key):
+        if req_val is not None:
+            return req_val, "manual"
+        if live_val not in (None, 0):
+            return live_val, src_note
+        if snap and snap.get(snap_key) is not None:
+            return snap[snap_key], snap["fuente"]
+        return None, "no_disponible"
 
-    comments = req.comentarios_manuales if req.comentarios_manuales is not None else (data.get("comentarios_publicos") or None)
-    comments_src = "manual" if req.comentarios_manuales is not None else src_note
-
-    shares = req.compartidos_manuales
-    shares_src = "manual" if req.compartidos_manuales is not None else "no_disponible"
-
-    saves = req.guardados_manuales
-    saves_src = "manual" if req.guardados_manuales is not None else "no_disponible"
-
-    reach = req.alcance_manual
-    reach_src = "manual" if req.alcance_manual is not None else "no_disponible"
+    vistas, vistas_src = _resolve_metric(req.vistas_manuales, data.get("vistas_publicas"), "vistas")
+    likes, likes_src = _resolve_metric(req.me_gusta_manuales, data.get("likes_publicos"), "me_gusta")
+    comments, comments_src = _resolve_metric(req.comentarios_manuales, data.get("comentarios_publicos"), "comentarios")
+    shares, shares_src = _resolve_metric(req.compartidos_manuales, None, "compartidos")
+    saves, saves_src = _resolve_metric(req.guardados_manuales, None, "guardados")
+    reach, reach_src = _resolve_metric(req.alcance_manual, None, "alcance")
 
     dur = data.get("duracion_seg")
+    if not (isinstance(dur, (int, float)) and dur > 0) and snap and snap.get("duracion_seg"):
+        dur = snap["duracion_seg"]
     dur_valid = dur if (isinstance(dur, (int, float)) and dur > 0) else None
 
     faltantes: List[str] = []
@@ -1890,16 +1984,34 @@ async def analizar_url(req: UrlAnalisisRequest):
     uh = _url_hash(url)
     traccion = _compute_traction_from_history(uh, likes, comments, vistas, shares)
 
-    snapshot_id = _save_metric_snapshot(
-        url=url,
-        fuente=src_note,
-        vistas=vistas,
-        me_gusta=likes,
-        comentarios=comments,
-        compartidos=shares,
-        guardados=saves,
-        alcance=reach,
-        duracion_seg=int(dur_valid) if dur_valid is not None else None,
+    def _fresco(val, orig_dict, key):
+        entry = (orig_dict or {}).get(key) if isinstance(orig_dict, dict) else None
+        if isinstance(entry, dict) and entry.get("origen") == "snapshot_manual":
+            return None
+        return val
+
+    # Evita re-grabar valores provenientes de fallback manual como si fueran metadatos-web
+    _m_det = locals().get("metricas_detalle") or {}
+    snap_vistas = _fresco(vistas, _m_det, "vistas")
+    snap_likes = _fresco(likes, _m_det, "me_gusta")
+    snap_comments = _fresco(comments, _m_det, "comentarios")
+    snap_shares = _fresco(shares, _m_det, "compartidos")
+    snap_saves = _fresco(saves, _m_det, "guardados")
+    snap_reach = _fresco(reach, _m_det, "alcance")
+
+    hay_dato_fresco = any(v is not None for v in (snap_vistas, snap_likes, snap_comments, snap_shares, snap_saves, snap_reach))
+    snapshot_id = None
+    if hay_dato_fresco:
+        snapshot_id = _save_metric_snapshot(
+            url=url,
+            fuente=src_note,
+            vistas=snap_vistas,
+            me_gusta=snap_likes,
+            comentarios=snap_comments,
+            compartidos=snap_shares,
+            guardados=snap_saves,
+            alcance=snap_reach,
+            duracion_seg=int(dur_valid) if dur_valid is not None else None,
         confianza=confianza,
     )
 
