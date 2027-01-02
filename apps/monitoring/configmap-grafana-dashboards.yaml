@@ -1342,53 +1342,73 @@ data:
     \      \"type\": \"row\",\n      \"title\": \"Jobs y Cronjobs (sparky)\",\n  \
     \    \"collapsed\": false,\n      \"gridPos\": {\n        \"x\": 0,\n        \"\
     y\": 90,\n        \"w\": 24,\n        \"h\": 1\n      },\n      \"panels\": []\n\
-    \    },\n    {\n      \"id\": 57,\n      \"type\": \"table\",\n      \"title\"\
-    : \"Jobs — estado actual\",\n      \"datasource\": {\n        \"type\": \"prometheus\"\
+    \    },\n    {\n      \"id\": 57,\n      \"type\": \"stat\",\n      \"title\"\
+    : \"Jobs en fallo\",\n      \"datasource\": {\n        \"type\": \"prometheus\"\
     ,\n        \"uid\": \"P4169E866C3094E38\"\n      },\n      \"gridPos\": {\n  \
-    \      \"x\": 0,\n        \"y\": 91,\n        \"w\": 24,\n        \"h\": 8\n \
-    \     },\n      \"targets\": [\n        {\n          \"refId\": \"A\",\n     \
-    \     \"instant\": true,\n          \"format\": \"table\",\n          \"expr\"\
-    : \"max by (exported_job) (sparky_cron_last_exit_code{host=\\\"sparky\\\"})\"\n\
-    \        },\n        {\n          \"refId\": \"B\",\n          \"instant\": true,\n\
-    \          \"format\": \"table\",\n          \"expr\": \"max by (exported_job)\
-    \ (sparky_cron_duration_seconds{host=\\\"sparky\\\"})\"\n        },\n        {\n\
-    \          \"refId\": \"C\",\n          \"instant\": true,\n          \"format\"\
-    : \"table\",\n          \"expr\": \"(time() - max by (exported_job) (sparky_cron_last_run_timestamp_seconds{host=\\\
-    \"sparky\\\"})) / 60\"\n        }\n      ],\n      \"transformations\": [\n  \
-    \      {\n          \"id\": \"joinByField\",\n          \"options\": {\n     \
-    \       \"byField\": \"exported_job\",\n            \"mode\": \"outer\"\n    \
-    \      }\n        },\n        {\n          \"id\": \"organize\",\n          \"\
-    options\": {\n            \"excludeByName\": {\n              \"Time\": true,\n\
-    \              \"Time 1\": true,\n              \"Time 2\": true,\n          \
-    \    \"Time 3\": true\n            },\n            \"renameByName\": {\n     \
-    \         \"exported_job\": \"Job\",\n              \"Value #A\": \"Exit\",\n\
-    \              \"Value #B\": \"Duración (s)\",\n              \"Value #C\": \"\
-    Hace (min)\"\n            }\n          }\n        }\n      ],\n      \"fieldConfig\"\
-    : {\n        \"defaults\": {\n          \"custom\": {\n            \"align\":\
-    \ \"left\"\n          }\n        },\n        \"overrides\": [\n          {\n \
-    \           \"matcher\": {\n              \"id\": \"byName\",\n              \"\
-    options\": \"Exit\"\n            },\n            \"properties\": [\n         \
-    \     {\n                \"id\": \"mappings\",\n                \"value\": [\n\
-    \                  {\n                    \"type\": \"value\",\n             \
-    \       \"options\": {\n                      \"0\": {\n                     \
-    \   \"text\": \"OK\",\n                        \"color\": \"green\"\n        \
-    \              }\n                    }\n                  },\n              \
-    \    {\n                    \"type\": \"range\",\n                    \"options\"\
-    : {\n                      \"from\": 1,\n                      \"to\": 999,\n\
-    \                      \"result\": {\n                        \"text\": \"FAIL\"\
-    ,\n                        \"color\": \"red\"\n                      }\n     \
-    \               }\n                  }\n                ]\n              },\n\
-    \              {\n                \"id\": \"custom.displayMode\",\n          \
-    \      \"value\": \"color-background\"\n              }\n            ]\n     \
-    \     },\n          {\n            \"matcher\": {\n              \"id\": \"byName\"\
-    ,\n              \"options\": \"Duración (s)\"\n            },\n            \"\
-    properties\": [\n              {\n                \"id\": \"decimals\",\n    \
-    \            \"value\": 1\n              }\n            ]\n          },\n    \
-    \      {\n            \"matcher\": {\n              \"id\": \"byName\",\n    \
-    \          \"options\": \"Hace (min)\"\n            },\n            \"properties\"\
-    : [\n              {\n                \"id\": \"decimals\",\n                \"\
-    value\": 0\n              }\n            ]\n          }\n        ]\n      }\n\
-    \    }\n  ]\n}"
+    \      \"x\": 0,\n        \"y\": 91,\n        \"w\": 6,\n        \"h\": 5\n  \
+    \    },\n      \"targets\": [\n        {\n          \"refId\": \"A\",\n      \
+    \    \"instant\": true,\n          \"expr\": \"count(max by (exported_job) (sparky_cron_last_exit_code{host=\\\
+    \"sparky\\\"}) != 0) or vector(0)\"\n        }\n      ],\n      \"options\": {\n\
+    \        \"reduceOptions\": {\n          \"calcs\": [\n            \"lastNotNull\"\
+    \n          ],\n          \"fields\": \"\",\n          \"values\": false\n   \
+    \     },\n        \"colorMode\": \"background\",\n        \"graphMode\": \"none\"\
+    \n      },\n      \"fieldConfig\": {\n        \"defaults\": {\n          \"thresholds\"\
+    : {\n            \"mode\": \"absolute\",\n            \"steps\": [\n         \
+    \     {\n                \"color\": \"green\",\n                \"value\": null\n\
+    \              },\n              {\n                \"color\": \"red\",\n    \
+    \            \"value\": 1\n              }\n            ]\n          }\n     \
+    \   }\n      }\n    },\n    {\n      \"id\": 58,\n      \"type\": \"table\",\n\
+    \      \"title\": \"Jobs — exit code\",\n      \"datasource\": {\n        \"type\"\
+    : \"prometheus\",\n        \"uid\": \"P4169E866C3094E38\"\n      },\n      \"\
+    gridPos\": {\n        \"x\": 6,\n        \"y\": 91,\n        \"w\": 18,\n    \
+    \    \"h\": 5\n      },\n      \"targets\": [\n        {\n          \"refId\"\
+    : \"A\",\n          \"instant\": true,\n          \"format\": \"table\",\n   \
+    \       \"expr\": \"max by (exported_job) (sparky_cron_last_exit_code{host=\\\"\
+    sparky\\\"})\"\n        }\n      ],\n      \"transformations\": [\n        {\n\
+    \          \"id\": \"organize\",\n          \"options\": {\n            \"excludeByName\"\
+    : {\n              \"Time\": true\n            },\n            \"renameByName\"\
+    : {\n              \"exported_job\": \"Job\",\n              \"Value\": \"Exit\"\
+    \n            }\n          }\n        }\n      ],\n      \"fieldConfig\": {\n\
+    \        \"defaults\": {\n          \"custom\": {\n            \"align\": \"left\"\
+    \n          }\n        },\n        \"overrides\": [\n          {\n           \
+    \ \"matcher\": {\n              \"id\": \"byName\",\n              \"options\"\
+    : \"Exit\"\n            },\n            \"properties\": [\n              {\n \
+    \               \"id\": \"custom.displayMode\",\n                \"value\": \"\
+    color-background\"\n              },\n              {\n                \"id\"\
+    : \"mappings\",\n                \"value\": [\n                  {\n         \
+    \           \"type\": \"value\",\n                    \"options\": {\n       \
+    \               \"0\": {\n                        \"text\": \"0 (OK)\",\n    \
+    \                    \"color\": \"green\"\n                      }\n         \
+    \           }\n                  },\n                  {\n                   \
+    \ \"type\": \"range\",\n                    \"options\": {\n                 \
+    \     \"from\": 1,\n                      \"to\": 999,\n                     \
+    \ \"result\": {\n                        \"text\": \"FAIL\",\n               \
+    \         \"color\": \"red\"\n                      }\n                    }\n\
+    \                  }\n                ]\n              }\n            ]\n    \
+    \      }\n        ]\n      }\n    },\n    {\n      \"id\": 59,\n      \"type\"\
+    : \"timeseries\",\n      \"title\": \"Jobs — duración (s)\",\n      \"datasource\"\
+    : {\n        \"type\": \"prometheus\",\n        \"uid\": \"P4169E866C3094E38\"\
+    \n      },\n      \"gridPos\": {\n        \"x\": 0,\n        \"y\": 96,\n    \
+    \    \"w\": 12,\n        \"h\": 7\n      },\n      \"targets\": [\n        {\n\
+    \          \"refId\": \"A\",\n          \"legendFormat\": \"{{exported_job}}\"\
+    ,\n          \"expr\": \"max by (exported_job) (sparky_cron_duration_seconds{host=\\\
+    \"sparky\\\"})\"\n        }\n      ],\n      \"fieldConfig\": {\n        \"defaults\"\
+    : {\n          \"unit\": \"s\"\n        }\n      }\n    },\n    {\n      \"id\"\
+    : 60,\n      \"type\": \"table\",\n      \"title\": \"Jobs — hace (min)\",\n \
+    \     \"datasource\": {\n        \"type\": \"prometheus\",\n        \"uid\": \"\
+    P4169E866C3094E38\"\n      },\n      \"gridPos\": {\n        \"x\": 12,\n    \
+    \    \"y\": 96,\n        \"w\": 12,\n        \"h\": 7\n      },\n      \"targets\"\
+    : [\n        {\n          \"refId\": \"A\",\n          \"instant\": true,\n  \
+    \        \"format\": \"table\",\n          \"expr\": \"(time() - max by (exported_job)\
+    \ (sparky_cron_last_run_timestamp_seconds{host=\\\"sparky\\\"})) / 60\"\n    \
+    \    }\n      ],\n      \"transformations\": [\n        {\n          \"id\": \"\
+    organize\",\n          \"options\": {\n            \"excludeByName\": {\n    \
+    \          \"Time\": true\n            },\n            \"renameByName\": {\n \
+    \             \"exported_job\": \"Job\",\n              \"Value\": \"Minutos\"\
+    \n            }\n          }\n        }\n      ],\n      \"fieldConfig\": {\n\
+    \        \"defaults\": {\n          \"decimals\": 1,\n          \"custom\": {\n\
+    \            \"align\": \"left\"\n          }\n        }\n      }\n    }\n  ]\n\
+    }"
   servidor.json: "{\n \"uid\": \"lab-servidor\",\n \"title\": \"Servidor (sparky)\"\
     ,\n \"schemaVersion\": 39,\n \"version\": 1,\n \"editable\": true,\n \"tags\"\
     : [\n  \"lab\"\n ],\n \"time\": {\n  \"from\": \"now-6h\",\n  \"to\": \"now\"\n\

@@ -3536,8 +3536,8 @@
     },
     {
       "id": 57,
-      "type": "table",
-      "title": "Jobs — estado actual",
+      "type": "stat",
+      "title": "Jobs en fallo",
       "datasource": {
         "type": "prometheus",
         "uid": "P4169E866C3094E38"
@@ -3545,8 +3545,58 @@
       "gridPos": {
         "x": 0,
         "y": 91,
-        "w": 24,
-        "h": 8
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "instant": true,
+          "expr": "count(max by (exported_job) (sparky_cron_last_exit_code{host=\"sparky\"}) != 0) or vector(0)"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 58,
+      "type": "table",
+      "title": "Jobs — exit code",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "P4169E866C3094E38"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 91,
+        "w": 18,
+        "h": 5
       },
       "targets": [
         {
@@ -3554,42 +3604,18 @@
           "instant": true,
           "format": "table",
           "expr": "max by (exported_job) (sparky_cron_last_exit_code{host=\"sparky\"})"
-        },
-        {
-          "refId": "B",
-          "instant": true,
-          "format": "table",
-          "expr": "max by (exported_job) (sparky_cron_duration_seconds{host=\"sparky\"})"
-        },
-        {
-          "refId": "C",
-          "instant": true,
-          "format": "table",
-          "expr": "(time() - max by (exported_job) (sparky_cron_last_run_timestamp_seconds{host=\"sparky\"})) / 60"
         }
       ],
       "transformations": [
         {
-          "id": "joinByField",
-          "options": {
-            "byField": "exported_job",
-            "mode": "outer"
-          }
-        },
-        {
           "id": "organize",
           "options": {
             "excludeByName": {
-              "Time": true,
-              "Time 1": true,
-              "Time 2": true,
-              "Time 3": true
+              "Time": true
             },
             "renameByName": {
               "exported_job": "Job",
-              "Value #A": "Exit",
-              "Value #B": "Duración (s)",
-              "Value #C": "Hace (min)"
+              "Value": "Exit"
             }
           }
         }
@@ -3608,13 +3634,17 @@
             },
             "properties": [
               {
+                "id": "custom.displayMode",
+                "value": "color-background"
+              },
+              {
                 "id": "mappings",
                 "value": [
                   {
                     "type": "value",
                     "options": {
                       "0": {
-                        "text": "OK",
+                        "text": "0 (OK)",
                         "color": "green"
                       }
                     }
@@ -3631,38 +3661,82 @@
                     }
                   }
                 ]
-              },
-              {
-                "id": "custom.displayMode",
-                "value": "color-background"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Duración (s)"
-            },
-            "properties": [
-              {
-                "id": "decimals",
-                "value": 1
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Hace (min)"
-            },
-            "properties": [
-              {
-                "id": "decimals",
-                "value": 0
               }
             ]
           }
         ]
+      }
+    },
+    {
+      "id": 59,
+      "type": "timeseries",
+      "title": "Jobs — duración (s)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "P4169E866C3094E38"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 96,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{exported_job}}",
+          "expr": "max by (exported_job) (sparky_cron_duration_seconds{host=\"sparky\"})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        }
+      }
+    },
+    {
+      "id": 60,
+      "type": "table",
+      "title": "Jobs — hace (min)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "P4169E866C3094E38"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 96,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "instant": true,
+          "format": "table",
+          "expr": "(time() - max by (exported_job) (sparky_cron_last_run_timestamp_seconds{host=\"sparky\"})) / 60"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "exported_job": "Job",
+              "Value": "Minutos"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "custom": {
+            "align": "left"
+          }
+        }
       }
     }
   ]
