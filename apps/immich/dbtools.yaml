@@ -135,7 +135,6 @@ spec:
               ls -1t /dumps/immich-*.sql.gz 2>/dev/null | tail -n +3 | xargs -r rm
               -f
 
-              ls -1t /dumps/immich-*.sql.gz 2>/dev/null | tail -n +3 | xargs -r rm -f
               ls -la /dumps
 
               '
