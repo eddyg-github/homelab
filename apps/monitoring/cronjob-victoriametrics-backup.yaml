@@ -1,0 +1,55 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: victoriametrics-backup
+  namespace: monitoring
+spec:
+  concurrencyPolicy: Allow
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    metadata: {}
+    spec:
+      template:
+        metadata: {}
+        spec:
+          containers:
+          - command:
+            - /bin/sh
+            - -c
+            - "set -e\necho \"Creando snapshot...\"\ncurl -sf http://victoriametrics.monitoring.svc.cluster.local:8428/snapshot/create\n\
+              echo \"\"\necho \"Snapshots disponibles:\"\ncurl -sf http://victoriametrics.monitoring.svc.cluster.local:8428/snapshot/list\n\
+              VM_URL=\"http://victoriametrics.monitoring.svc.cluster.local:8428\"\n\
+              KEEP=2\nDRY_RUN=\"${VM_PRUNE_DRY_RUN:-0}\"\necho \"Podando snapshots\
+              \ de VictoriaMetrics (conservar ${KEEP})...\"\nif command -v curl >/dev/null\
+              \ 2>&1; then\n  LIST_JSON=\"$(curl -fsS \"${VM_URL}/snapshot/list\"\
+              )\"\nelse\n  LIST_JSON=\"$(wget -qO- \"${VM_URL}/snapshot/list\")\"\n\
+              fi\necho \"$LIST_JSON\" | grep -q '\"status\":\"ok\"' || { echo \"WARN:\
+              \ respuesta inválida de /snapshot/list\"; exit 0; }\nSNAPS=\"$(printf\
+              \ '%s' \"$LIST_JSON\" | tr -d '\"[]{}' | tr ',' '\\n' | grep -oE '[0-9]{14}-[0-9A-Fa-f]+'\
+              \ | sort -r || true)\"\nCOUNT=\"$(printf '%s\\n' \"$SNAPS\" | grep -c\
+              \ . || true)\"\necho \"Snapshots detectados: total=${COUNT}\"\n[ \"\
+              $COUNT\" -gt \"$KEEP\" ] || { echo \"Nada que podar (total=${COUNT}).\"\
+              ; exit 0; }\nTO_DEL=\"$(printf '%s\\n' \"$SNAPS\" | tail -n +$((KEEP\
+              \ + 1)))\"\nfor s in $TO_DEL; do\n  if [ \"$DRY_RUN\" = \"1\" ]; then\n\
+              \    echo \"DRY_RUN DELETE $s\"\n  else\n    echo \"DELETE $s\"\n  \
+              \  if command -v curl >/dev/null 2>&1; then\n      curl -fsS -X POST\
+              \ \"${VM_URL}/snapshot/delete?snapshot=${s}\"\n    else\n      wget\
+              \ -qO- --method=POST \"${VM_URL}/snapshot/delete?snapshot=${s}\"\n \
+              \   fi\n    echo \"\"\n  fi\ndone\n"
+            image: curlimages/curl:8.6.0
+            imagePullPolicy: IfNotPresent
+            name: backup
+            resources:
+              requests:
+                cpu: 10m
+                memory: 16Mi
+            terminationMessagePath: /dev/termination-log
+            terminationMessagePolicy: File
+          dnsPolicy: ClusterFirst
+          restartPolicy: OnFailure
+          schedulerName: default-scheduler
+          securityContext: {}
+          terminationGracePeriodSeconds: 30
+  schedule: 0 2 * * *
+  successfulJobsHistoryLimit: 2
+  suspend: false
