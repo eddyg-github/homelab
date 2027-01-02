@@ -3523,46 +3523,67 @@
     },
     {
       "id": 56,
+      "type": "row",
+      "title": "Jobs y Cronjobs (sparky)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 90,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 57,
       "type": "table",
-      "title": "Cronjobs — sparky (estado)",
+      "title": "Jobs — estado actual",
       "datasource": {
         "type": "prometheus",
         "uid": "P4169E866C3094E38"
       },
       "gridPos": {
-        "h": 8,
-        "w": 16,
         "x": 0,
-        "y": 90
+        "y": 91,
+        "w": 24,
+        "h": 8
       },
       "targets": [
         {
           "refId": "A",
           "instant": true,
-          "expr": "max by (exported_job, host) (sparky_cron_last_exit_code{host=\"sparky\"})"
+          "format": "table",
+          "expr": "max by (exported_job) (sparky_cron_last_exit_code{host=\"sparky\"})"
         },
         {
           "refId": "B",
           "instant": true,
-          "expr": "max by (exported_job, host) (sparky_cron_duration_seconds{host=\"sparky\"})"
+          "format": "table",
+          "expr": "max by (exported_job) (sparky_cron_duration_seconds{host=\"sparky\"})"
         },
         {
           "refId": "C",
           "instant": true,
-          "expr": "(time() - max by (exported_job, host) (sparky_cron_last_run_timestamp_seconds{host=\"sparky\"})) / 60"
+          "format": "table",
+          "expr": "(time() - max by (exported_job) (sparky_cron_last_run_timestamp_seconds{host=\"sparky\"})) / 60"
         }
       ],
       "transformations": [
         {
-          "id": "merge",
-          "options": {}
+          "id": "joinByField",
+          "options": {
+            "byField": "exported_job",
+            "mode": "outer"
+          }
         },
         {
           "id": "organize",
           "options": {
             "excludeByName": {
               "Time": true,
-              "host": true
+              "Time 1": true,
+              "Time 2": true,
+              "Time 3": true
             },
             "renameByName": {
               "exported_job": "Job",
@@ -3642,72 +3663,6 @@
             ]
           }
         ]
-      }
-    },
-    {
-      "id": 57,
-      "type": "stat",
-      "title": "Cronjobs en fallo",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "P4169E866C3094E38"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 8,
-        "x": 16,
-        "y": 90
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "instant": true,
-          "expr": "count(max by (exported_job) (sparky_cron_last_exit_code{host=\"sparky\"}) != 0) or vector(0)"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 1
-              }
-            ]
-          }
-        }
-      }
-    },
-    {
-      "id": 58,
-      "type": "timeseries",
-      "title": "Duración cronjobs (s)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "P4169E866C3094E38"
-      },
-      "gridPos": {
-        "h": 7,
-        "w": 24,
-        "x": 0,
-        "y": 98
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "legendFormat": "{{exported_job}}",
-          "expr": "max by (exported_job) (sparky_cron_duration_seconds{host=\"sparky\"})"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s"
-        }
       }
     }
   ]
