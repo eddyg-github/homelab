@@ -1,0 +1,39 @@
+USER-SUPPLIED VALUES:
+additionalArguments:
+- --entryPoints.websecure.transport.respondingTimeouts.readTimeout=0s
+- --entryPoints.websecure.transport.respondingTimeouts.idleTimeout=300s
+deployment:
+  podAnnotations:
+    prometheus.io/port: "8082"
+    prometheus.io/scrape: "true"
+global:
+  systemDefaultRegistry: ""
+image:
+  repository: rancher/mirrored-library-traefik
+  tag: 3.6.7
+logs:
+  access:
+    enabled: true
+    format: json
+ports:
+  web:
+    redirections:
+      entryPoint:
+        permanent: true
+        scheme: https
+        to: websecure
+priorityClassName: system-cluster-critical
+providers:
+  kubernetesIngress:
+    publishedService:
+      enabled: true
+service:
+  ipFamilyPolicy: PreferDualStack
+  spec:
+    externalTrafficPolicy: Local
+tolerations:
+- key: CriticalAddonsOnly
+  operator: Exists
+- effect: NoSchedule
+  key: node-role.kubernetes.io/control-plane
+  operator: Exists

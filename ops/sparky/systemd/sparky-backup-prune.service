@@ -1,0 +1,6 @@
+[Unit]
+Description=Prune old backup artifacts on sparky (keep latest 2)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'for d in /var/backups/sparky/*; do [ -d "$d" ] && ls -1t "$d" | tail -n +3 | xargs -r rm -rf; done'
