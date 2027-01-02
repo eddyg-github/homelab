@@ -50,8 +50,9 @@ spec:
         - /bin/sh
         - -c
         args:
-        - "until pg_isready -q; do sleep 2; done\nif psql -tAc \"select to_regclass('public.guacamole_user')\" | grep -q guacamole_user; then\n  echo \"esquema ya existe\"\nelse\n  psql -v ON_ERROR_STOP=1\
-          \ -f /sql/initdb.sql\nfi\n"
+        - "until pg_isready -q; do sleep 2; done\nif psql -tAc \"select to_regclass('public.guacamole_user')\"\
+          \ | grep -q guacamole_user; then\n  echo \"esquema ya existe\"\nelse\n \
+          \ psql -v ON_ERROR_STOP=1 -f /sql/initdb.sql\nfi\n"
         volumeMounts:
         - name: sql
           mountPath: /sql
@@ -88,7 +89,7 @@ spec:
     metadata:
       labels:
         app: guac-dumps-holder
-      annotations:
+      annotations: null
     spec:
       containers:
       - name: holder
@@ -116,12 +117,24 @@ spec:
         command:
         - sh
         - -c
-        - |
-          MIN_T=360; MAX_W=240; DEPS="postgres:5432"
+        - 'MIN_T=360; MAX_W=240; DEPS="postgres:5432"
+
           U=$(cut -d. -f1 /proc/uptime); [ "$U" -lt "$MIN_T" ] && sleep $((MIN_T-U))
-          for d in $DEPS; do H=${d%:*}; P=${d#*:}; w=0; until nc -w 2 "$H" "$P" </dev/null >/dev/null 2>&1 || [ "$w" -ge "$MAX_W" ]; do sleep 5; w=$((w+5)); done; done
-          ok=0; w=0; while [ "$ok" -lt 2 ] && [ "$w" -lt "$MAX_W" ]; do t1=$(awk '$3=="sda"{print $13; exit}' /proc/diskstats); t1=${t1:-0}; sleep 5; w=$((w+5)); t2=$(awk '$3=="sda"{print $13; exit}' /proc/diskstats); t2=${t2:-0}; io=$(( (t2-t1)/50 )); [ "$io" -lt 0 ] && io=0; ld=$(awk '{print int($1*100)}' /proc/loadavg); if [ "$ld" -lt 320 ] && [ "$io" -lt 55 ]; then ok=$((ok+1)); else ok=0; fi; done
+
+          for d in $DEPS; do H=${d%:*}; P=${d#*:}; w=0; until nc -w 2 "$H" "$P" </dev/null
+          >/dev/null 2>&1 || [ "$w" -ge "$MAX_W" ]; do sleep 5; w=$((w+5)); done;
+          done
+
+          ok=0; w=0; while [ "$ok" -lt 2 ] && [ "$w" -lt "$MAX_W" ]; do t1=$(awk ''$3=="sda"{print
+          $13; exit}'' /proc/diskstats); t1=${t1:-0}; sleep 5; w=$((w+5)); t2=$(awk
+          ''$3=="sda"{print $13; exit}'' /proc/diskstats); t2=${t2:-0}; io=$(( (t2-t1)/50
+          )); [ "$io" -lt 0 ] && io=0; ld=$(awk ''{print int($1*100)}'' /proc/loadavg);
+          if [ "$ld" -lt 320 ] && [ "$io" -lt 55 ]; then ok=$((ok+1)); else ok=0;
+          fi; done
+
           exit 0
+
+          '
         resources:
           requests:
             cpu: 1m
@@ -182,6 +195,8 @@ spec:
               gzip -f "$F"
 
               find /dumps -name ''guac-*.sql.gz'' -mtime +7 -delete
+
+              ls -1t /dumps/guac-*.sql.gz 2>/dev/null | tail -n +3 | xargs -r rm -f
 
               ls -la /dumps
 
