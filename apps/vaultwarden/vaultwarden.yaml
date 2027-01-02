@@ -162,6 +162,7 @@ spec:
               ls -1t /data/backups/db-*.sqlite3 2>/dev/null | tail -n +3 | xargs -r
               rm -f
 
+              ls -1t /data/backups/db-*.sqlite3 2>/dev/null | tail -n +3 | xargs -r rm -f
               chown -R 1000:1000 /data/backups
 
               ls -la /data/backups
