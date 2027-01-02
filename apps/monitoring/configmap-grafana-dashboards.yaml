@@ -1345,9 +1345,9 @@ data:
     : []\n    },\n    {\n      \"id\": 57,\n      \"type\": \"stat\",\n      \"title\"\
     : \"Jobs en fallo\",\n      \"datasource\": {\n        \"type\": \"prometheus\"\
     ,\n        \"uid\": \"P4169E866C3094E38\"\n      },\n      \"gridPos\": {\n  \
-    \      \"x\": 0,\n        \"y\": 91,\n        \"w\": 4,\n        \"h\": 7\n  \
-    \    },\n      \"targets\": [\n        {\n          \"refId\": \"A\",\n      \
-    \    \"instant\": true,\n          \"expr\": \"count(max by (job) (sparky_job_last_exit_code{host=\\\
+    \      \"x\": 0,\n        \"y\": 91,\n        \"w\": 4,\n        \"h\": 14\n \
+    \     },\n      \"targets\": [\n        {\n          \"refId\": \"A\",\n     \
+    \     \"instant\": true,\n          \"expr\": \"count(max by (exported_job) (sparky_job_last_exit_code{host=\\\
     \"sparky\\\"}) != 0) or vector(0)\"\n        }\n      ],\n      \"options\": {\n\
     \        \"reduceOptions\": {\n          \"calcs\": [\n            \"lastNotNull\"\
     \n          ],\n          \"fields\": \"\",\n          \"values\": false\n   \
@@ -1361,7 +1361,7 @@ data:
     \      \"title\": \"Jobs — exit code\",\n      \"datasource\": {\n        \"type\"\
     : \"prometheus\",\n        \"uid\": \"P4169E866C3094E38\"\n      },\n      \"\
     gridPos\": {\n        \"x\": 4,\n        \"y\": 91,\n        \"w\": 11,\n    \
-    \    \"h\": 7\n      },\n      \"targets\": [\n        {\n          \"refId\"\
+    \    \"h\": 14\n      },\n      \"targets\": [\n        {\n          \"refId\"\
     : \"A\",\n          \"instant\": true,\n          \"format\": \"table\",\n   \
     \       \"expr\": \"max by (exported_job, kind) (sparky_job_last_exit_code{host=\\\
     \"sparky\\\"})\"\n        }\n      ],\n      \"transformations\": [\n        {\n\
@@ -1389,9 +1389,9 @@ data:
     \      \"type\": \"table\",\n      \"title\": \"Jobs — última corrida (min)\"\
     ,\n      \"datasource\": {\n        \"type\": \"prometheus\",\n        \"uid\"\
     : \"P4169E866C3094E38\"\n      },\n      \"gridPos\": {\n        \"x\": 15,\n\
-    \        \"y\": 91,\n        \"w\": 9,\n        \"h\": 7\n      },\n      \"targets\"\
-    : [\n        {\n          \"refId\": \"A\",\n          \"instant\": true,\n  \
-    \        \"format\": \"table\",\n          \"expr\": \"(time() - max by (exported_job)\
+    \        \"y\": 91,\n        \"w\": 9,\n        \"h\": 14\n      },\n      \"\
+    targets\": [\n        {\n          \"refId\": \"A\",\n          \"instant\": true,\n\
+    \          \"format\": \"table\",\n          \"expr\": \"(time() - max by (exported_job)\
     \ (sparky_job_last_run_timestamp_seconds{host=\\\"sparky\\\"})) / 60\"\n     \
     \   }\n      ],\n      \"transformations\": [\n        {\n          \"id\": \"\
     organize\",\n          \"options\": {\n            \"excludeByName\": {\n    \
@@ -1403,9 +1403,9 @@ data:
     \  {\n      \"id\": 60,\n      \"type\": \"timeseries\",\n      \"title\": \"\
     Jobs — duración (s)\",\n      \"datasource\": {\n        \"type\": \"prometheus\"\
     ,\n        \"uid\": \"P4169E866C3094E38\"\n      },\n      \"gridPos\": {\n  \
-    \      \"x\": 0,\n        \"y\": 98,\n        \"w\": 24,\n        \"h\": 6\n \
-    \     },\n      \"targets\": [\n        {\n          \"refId\": \"A\",\n     \
-    \     \"legendFormat\": \"{{exported_job}}\",\n          \"expr\": \"max by (exported_job)\
+    \      \"x\": 0,\n        \"y\": 105,\n        \"w\": 24,\n        \"h\": 6\n\
+    \      },\n      \"targets\": [\n        {\n          \"refId\": \"A\",\n    \
+    \      \"legendFormat\": \"{{exported_job}}\",\n          \"expr\": \"max by (exported_job)\
     \ (sparky_job_duration_seconds{host=\\\"sparky\\\"} > 0)\"\n        }\n      ],\n\
     \      \"fieldConfig\": {\n        \"defaults\": {\n          \"unit\": \"s\"\n\
     \        }\n      }\n    }\n  ]\n}"

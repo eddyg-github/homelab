@@ -3546,13 +3546,13 @@
         "x": 0,
         "y": 91,
         "w": 4,
-        "h": 7
+        "h": 14
       },
       "targets": [
         {
           "refId": "A",
           "instant": true,
-          "expr": "count(max by (job) (sparky_job_last_exit_code{host=\"sparky\"}) != 0) or vector(0)"
+          "expr": "count(max by (exported_job) (sparky_job_last_exit_code{host=\"sparky\"}) != 0) or vector(0)"
         }
       ],
       "options": {
@@ -3596,7 +3596,7 @@
         "x": 4,
         "y": 91,
         "w": 11,
-        "h": 7
+        "h": 14
       },
       "targets": [
         {
@@ -3680,7 +3680,7 @@
         "x": 15,
         "y": 91,
         "w": 9,
-        "h": 7
+        "h": 14
       },
       "targets": [
         {
@@ -3723,7 +3723,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 98,
+        "y": 105,
         "w": 24,
         "h": 6
       },
