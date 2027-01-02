@@ -20,7 +20,7 @@ spec:
       labels:
         app: vmalert
       annotations:
-        checksum/cron-rules: "39074997dc43ec2c0c6978ac1ff4d4a5c71a42b3c026c1cc37ab250b37b5aaa1"
+        checksum/cron-rules: "37c4d9ba17ea983d95af4cec4bb5daae45f3e3502846b717707106ffbf7bd1a7"
         checksum/rules: bf1ba4cffedf
     spec:
       containers:
